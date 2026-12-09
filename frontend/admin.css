@@ -96,8 +96,59 @@ body > header nav img {
     padding: 0 6px;
 }
 
+.admin-workspace-nav {
+    position: static;
+    display: grid;
+    width: auto;
+    height: auto;
+    gap: 5px;
+    margin: 18px 0 22px;
+    padding: 0 0 16px;
+    border-bottom: 1px solid var(--sheets-border);
+    background: transparent;
+    z-index: auto;
+}
+
+.admin-workspace-link {
+    display: flex;
+    min-height: 42px;
+    align-items: center;
+    gap: 11px;
+    padding: 9px 11px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--sheets-ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+}
+
+.admin-workspace-link i {
+    width: 18px;
+    color: var(--sheets-muted);
+    text-align: center;
+}
+
+.admin-workspace-link:hover {
+    background: #f3f6fc;
+}
+
+.admin-workspace-link.active {
+    background: var(--sheets-soft-blue);
+    color: #244bc4;
+}
+
+.admin-workspace-link.active i {
+    color: var(--sheets-blue);
+}
+
 .sheets-sidebar h1,
-.spreadsheet-heading h2 {
+.spreadsheet-heading h2,
+.spreadsheet-sidebar-title h2,
+.staff-view-heading h2 {
     margin: 0;
     color: var(--sheets-ink);
     font-family: inherit;
@@ -105,6 +156,14 @@ body > header nav img {
 
 .sheets-sidebar h1 {
     font-size: 20px;
+}
+
+.spreadsheet-sidebar-title {
+    padding: 0 3px;
+}
+
+.spreadsheet-sidebar-title h2 {
+    font-size: 16px;
 }
 
 .sheets-eyebrow {
@@ -151,6 +210,15 @@ body > header nav img {
 
 .create-spreadsheet-button:hover {
     background: #244bc4;
+}
+
+.connect-google-button {
+    margin-top: 9px;
+    background: #245c92;
+}
+
+.connect-google-button:hover {
+    background: #194774;
 }
 
 .google-account {
@@ -515,6 +583,206 @@ body > header nav img {
     clip-path: inset(50%);
 }
 
+.staff-view[hidden],
+#spreadsheetView[hidden],
+#spreadsheetSidebarPanel[hidden] {
+    display: none;
+}
+
+.staff-view-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--sheets-border);
+}
+
+.staff-view-heading h2 {
+    font-size: 23px;
+}
+
+.staff-view-heading > div > p:last-child {
+    margin: 7px 0 0;
+    color: var(--sheets-muted);
+    font-size: 13px;
+}
+
+.staff-form {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+    align-items: end;
+    gap: 12px;
+    margin: 20px 0 8px;
+    padding: 16px;
+    border: 1px solid var(--sheets-border);
+    border-radius: 8px;
+    background: #f8f9fc;
+}
+
+.staff-form label {
+    display: grid;
+    min-width: 0;
+    gap: 5px;
+    color: #42516a;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.staff-form label span {
+    color: var(--sheets-muted);
+    font-weight: 400;
+}
+
+.staff-form input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 39px;
+    padding: 8px 10px;
+    border: 1px solid #d6dfeb;
+    border-radius: 6px;
+    background: #fff;
+    color: var(--sheets-ink);
+    font: inherit;
+    font-size: 13px;
+}
+
+.staff-form input:focus {
+    outline: 2px solid rgba(49, 95, 232, 0.2);
+    border-color: var(--sheets-blue);
+}
+
+.staff-submit-button {
+    display: inline-flex;
+    min-height: 39px;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--sheets-blue);
+    border-radius: 6px;
+    background: var(--sheets-blue);
+    color: #fff;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.staff-submit-button:hover:not(:disabled) {
+    background: #244bc4;
+}
+
+.staff-submit-button:disabled,
+.staff-row-delete:disabled {
+    cursor: wait;
+    opacity: 0.6;
+}
+
+.staff-form-hint {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: var(--sheets-muted);
+    font-size: 11px;
+}
+
+.staff-status {
+    min-height: 18px;
+    margin: 10px 0;
+    color: var(--sheets-muted);
+    font-size: 12px;
+}
+
+.staff-status.error {
+    color: #a42e31;
+}
+
+.staff-status.success {
+    color: #21663d;
+}
+
+.staff-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid var(--sheets-border);
+    border-radius: 8px;
+}
+
+.staff-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 13px;
+}
+
+.staff-table th,
+.staff-table td {
+    padding: 11px 12px;
+    border-bottom: 1px solid #e8ebf1;
+    vertical-align: middle;
+}
+
+.staff-table th {
+    background: #f4f6fa;
+    color: #596579;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.staff-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.staff-name-link {
+    color: #244bc4;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.staff-name-link:hover {
+    text-decoration: underline;
+}
+
+.staff-access-badge {
+    display: inline-block;
+    padding: 4px 7px;
+    border-radius: 5px;
+    background: #eaf7ee;
+    color: #21663d;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.staff-access-badge.inactive {
+    background: #f0f1f4;
+    color: #687386;
+}
+
+.staff-row-delete {
+    width: 34px;
+    height: 34px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: transparent;
+    color: #a42e31;
+    cursor: pointer;
+}
+
+.staff-row-delete:hover:not(:disabled) {
+    border-color: #efc3c4;
+    background: #fff1f1;
+}
+
+.staff-empty {
+    margin: 0;
+    padding: 18px;
+    color: var(--sheets-muted);
+    font-size: 13px;
+    text-align: center;
+}
+
 @media (max-width: 900px) {
     .admin-sheets-page {
         grid-template-columns: 230px minmax(0, 1fr);
@@ -524,6 +792,10 @@ body > header nav img {
 
     .sheets-main {
         padding: 16px;
+    }
+
+    .staff-form {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .spreadsheet-heading {
@@ -567,6 +839,31 @@ body > header nav img {
 
     .sheets-sidebar {
         min-height: auto;
+    }
+
+    .admin-workspace-nav {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        margin: 14px 0 16px;
+        padding-bottom: 12px;
+    }
+
+    .admin-workspace-link {
+        justify-content: center;
+        padding: 9px 6px;
+        font-size: 12px;
+    }
+
+    .staff-form {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 13px;
+    }
+
+    .staff-form-hint {
+        grid-column: auto;
+    }
+
+    .staff-submit-button {
+        width: 100%;
     }
 
     .spreadsheet-list {

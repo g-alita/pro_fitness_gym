@@ -17,31 +17,8 @@
     <h2><i class="fas fa-user-shield"></i> SIGN IN AS ADMIN</h2>
 
     <div class="signin-form admin-signin-form">
-      <div class="admin-login-tabs" role="tablist" aria-label="Admin sign-in method">
-        <button
-          type="button"
-          class="admin-login-tab active"
-          id="emailLoginTab"
-          role="tab"
-          aria-selected="true"
-          aria-controls="emailLoginPanel"
-        >
-          <i class="fas fa-envelope"></i> Email
-        </button>
-        <button
-          type="button"
-          class="admin-login-tab"
-          id="phoneLoginTab"
-          role="tab"
-          aria-selected="false"
-          aria-controls="phoneLoginPanel"
-        >
-          <i class="fas fa-mobile-alt"></i> Phone
-        </button>
-      </div>
-
       <div class="admin-login-options">
-        <section class="admin-login-panel" id="emailLoginPanel" role="tabpanel" aria-labelledby="emailLoginTab">
+        <section class="admin-login-panel">
           <h3><i class="fas fa-envelope"></i> Email OTP sign in</h3>
           <form id="adminSignInForm">
             <input type="email" id="adminEmail" placeholder="Admin Email address" autocomplete="email" required />
@@ -54,36 +31,6 @@
           </form>
         </section>
 
-        <section class="admin-login-panel" id="phoneLoginPanel" role="tabpanel" aria-labelledby="phoneLoginTab" hidden>
-          <h3><i class="fas fa-mobile-alt"></i> WhatsApp sign in</h3>
-        <input
-          type="tel"
-          id="adminPhone"
-          placeholder="Phone (10 digits or +91XXXXXXXXXX)"
-          autocomplete="tel"
-          inputmode="tel"
-          pattern="(\+91)?[6-9][0-9]{9}"
-          minlength="10"
-          maxlength="13"
-          aria-label="Admin phone number"
-        />
-        <input
-          type="text"
-          id="adminPhoneOtp"
-          placeholder="6-digit WhatsApp code"
-          autocomplete="one-time-code"
-          inputmode="numeric"
-          pattern="[0-9]{6}"
-          minlength="6"
-          maxlength="6"
-          aria-label="WhatsApp sign-in code"
-          hidden
-        />
-        <button type="button" id="requestAdminPhoneOtp">SEND WHATSAPP CODE</button>
-        <button type="button" id="verifyAdminPhoneOtp" hidden>VERIFY CODE AND SIGN IN</button>
-        <p id="adminPhoneOtpStatus" class="auth-status" role="status" aria-live="polite"></p>
-        <p class="google-signin-status">Only enabled admin numbers can sign in.</p>
-        </section>
       </div>
 
       <div class="google-signin-section">
@@ -101,27 +48,7 @@
 
   <script src="api-config.js"></script>
   <script src="google-login.js"></script>
-  <script src="phone-login.js"></script>
   <script>
-    function showAdminLoginPanel(method) {
-      const emailSelected = method === 'email';
-      document.getElementById('emailLoginPanel').hidden = !emailSelected;
-      document.getElementById('phoneLoginPanel').hidden = emailSelected;
-      document.getElementById('emailLoginTab').classList.toggle('active', emailSelected);
-      document.getElementById('phoneLoginTab').classList.toggle('active', !emailSelected);
-      document.getElementById('emailLoginTab').setAttribute('aria-selected', String(emailSelected));
-      document.getElementById('phoneLoginTab').setAttribute('aria-selected', String(!emailSelected));
-    }
-
-    document.getElementById('emailLoginTab').addEventListener('click', function() {
-      showAdminLoginPanel('email');
-    });
-
-    document.getElementById('phoneLoginTab').addEventListener('click', function() {
-      showAdminLoginPanel('phone');
-    });
-
-    window.initializePhoneOtpLogin('admin');
     document.getElementById('adminSignInForm').addEventListener('submit', async function(e) {
       e.preventDefault();
       const email = document.getElementById('adminEmail').value.trim();

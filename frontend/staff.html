@@ -229,6 +229,41 @@
     </section>
   </main>
 
+  <main class="staff-page admin-staff-profile-view" id="admin-staff-profile-view" hidden>
+    <header class="admin-profile-header">
+      <div class="profile-avatar" id="admin-staff-avatar" aria-hidden="true">
+        <i class="fas fa-user"></i>
+      </div>
+      <div class="admin-profile-title">
+        <p class="staff-eyebrow">STAFF PROFILE</p>
+        <h1 id="admin-staff-name">Loading staff profile</h1>
+        <p>Staff sign-in and access details</p>
+      </div>
+      <a class="staff-button secondary admin-profile-back" href="admin.html">
+        <i class="fas fa-arrow-left" aria-hidden="true"></i> Back to admin
+      </a>
+    </header>
+
+    <section class="staff-card admin-profile-details" aria-label="Staff account details">
+      <div>
+        <span>Email</span>
+        <strong id="admin-staff-email">—</strong>
+      </div>
+      <div>
+        <span>Phone</span>
+        <strong id="admin-staff-phone">—</strong>
+      </div>
+      <div>
+        <span>Sign-in access</span>
+        <strong id="admin-staff-access">—</strong>
+      </div>
+    </section>
+
+    <p class="prototype-note admin-profile-note">
+      Position, branch, photo, attendance, and leave details are stored in the staff member's browser and are not available in this admin view.
+    </p>
+  </main>
+
   <footer class="staff-footer">© 2026 Pro Fitness Gym. All rights reserved.</footer>
   <script src="api-config.js"></script>
   <script src="staff.js"></script>

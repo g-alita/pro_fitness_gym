@@ -62,7 +62,7 @@
   async function handleGoogleAdminAuthorization(response, status) {
     if (response.error || !response.access_token) {
       status.textContent = response.error === "access_denied"
-        ? "Google blocked spreadsheet access because the app is in testing. Add preco0011@gmail.com under Google Cloud Console → Google Auth Platform → Audience → Test users, or finish app verification."
+        ? "Google blocked access because this OAuth app is in Testing. In Google Cloud Console, open Google Auth Platform → Audience → Test users and add the exact Google account you selected. Use an account authorized for admin access, then try again. For general access, publish the app and complete Google's verification if required."
         : response.error_description || response.error || "Google sign-in was not completed.";
       return;
     }
@@ -96,6 +96,51 @@
     }
   }
 
+  function attachGoogleAdminAuthorization(button, clientId, status) {
+    const tokenClient = window.google.accounts.oauth2.initTokenClient({
+      client_id: clientId,
+      scope: [
+        "openid",
+        "https://www.googleapis.com/auth/userinfo.email",
+        "https://www.googleapis.com/auth/drive.metadata.readonly",
+        "https://www.googleapis.com/auth/spreadsheets"
+      ].join(" "),
+      include_granted_scopes: true,
+      callback: (response) => handleGoogleAdminAuthorization(response, status),
+      error_callback: (error) => {
+        console.error("Google admin authorization was blocked:", error);
+        status.textContent = error.type === "popup_closed"
+          ? "Google sign-in was closed before authorization finished."
+          : "Google blocked this app. Add the selected account as a test user in Google Cloud Console → Google Auth Platform → Audience, or complete the app verification process.";
+      }
+    });
+    button.addEventListener("click", () => {
+      status.textContent = "Opening Google sign-in...";
+      tokenClient.requestAccessToken({ prompt: "select_account" });
+    });
+  }
+
+  window.initializeGoogleSheetsConnection = async function (button, status) {
+    button.disabled = true;
+    status.textContent = "Preparing Google Sheets connection...";
+    try {
+      const configResponse = await window.proFitnessApiFetch("/api/auth/google/config");
+      const config = await configResponse.json();
+      if (!configResponse.ok || !config.clientId) {
+        throw new Error(config.message || "Google sign-in is not configured.");
+      }
+
+      await loadGoogleIdentityServices();
+      attachGoogleAdminAuthorization(button, config.clientId, status);
+      status.textContent = "";
+    } catch (error) {
+      console.error("Unable to initialize Google Sheets connection:", error);
+      status.textContent = error.message || "Google Sheets could not be connected.";
+    } finally {
+      button.disabled = false;
+    }
+  };
+
   window.initializeGoogleSignIn = async function (role) {
     const status = document.getElementById("googleSignInStatus");
     const container = document.getElementById("googleSignInButton");
@@ -115,28 +160,7 @@
         button.className = "google-admin-signin-button";
         button.innerHTML = '<i class="fab fa-google" aria-hidden="true"></i> Continue with Google';
         container.replaceChildren(button);
-
-        const tokenClient = window.google.accounts.oauth2.initTokenClient({
-          client_id: config.clientId,
-          scope: [
-            "openid",
-            "https://www.googleapis.com/auth/userinfo.email",
-            "https://www.googleapis.com/auth/drive.metadata.readonly",
-            "https://www.googleapis.com/auth/spreadsheets"
-          ].join(" "),
-          include_granted_scopes: true,
-          callback: (response) => handleGoogleAdminAuthorization(response, status),
-          error_callback: (error) => {
-            console.error("Google admin authorization was blocked:", error);
-            status.textContent = error.type === "popup_closed"
-              ? "Google sign-in was closed before authorization finished."
-              : "Google blocked this app. Add this account as a test user in Google Cloud Console → Google Auth Platform → Audience, or complete the app verification process.";
-          }
-        });
-        button.addEventListener("click", () => {
-          status.textContent = "Opening Google sign-in...";
-          tokenClient.requestAccessToken({ prompt: "select_account" });
-        });
+        attachGoogleAdminAuthorization(button, config.clientId, status);
         return;
       }
 

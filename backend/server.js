@@ -415,9 +415,12 @@ app.use(async (req, res, next) => {
   const isUserPage = req.path === "/profile" || req.path === "/profile.html";
   const isStaffPage = req.path === "/staff" || req.path === "/staff.html";
   const isStaffPreview = isStaffPage && req.query.preview === "1";
+  const isAdminStaffProfile = isStaffPage && Boolean(req.query.adminView);
   const isUserManagementApi = req.path === "/api/users" ||
     req.path.startsWith("/api/users/");
   const isAdminSessionApi = req.path === "/api/admin/session";
+  const isAdminStaffApi = req.path === "/api/admin/staff" ||
+    req.path.startsWith("/api/admin/staff/");
   const isAdminDatasetApi = req.path === "/api/admin/datasets" ||
     req.path.startsWith("/api/admin/datasets/");
   const isStaffSessionApi = req.path === "/api/staff/session";
@@ -428,7 +431,11 @@ app.use(async (req, res, next) => {
   if (isUserPage && !(await isAuthorizedUserSession(session))) {
     return res.redirect("/signin-user.html");
   }
-  if (isStaffPage && !isStaffPreview && !(await isAuthorizedStaffSession(session))) {
+  if (isAdminStaffProfile && !(await isAuthorizedAdminSession(session))) {
+    return res.redirect("/signin-admin.html");
+  }
+  if (isStaffPage && !isAdminStaffProfile && !isStaffPreview &&
+      !(await isAuthorizedStaffSession(session))) {
     return res.redirect("/signin-staff.html");
   }
   if (isUserManagementApi && !(await isAuthorizedAdminSession(session))) {
@@ -438,6 +445,9 @@ app.use(async (req, res, next) => {
     return res.status(401).json({ success: false, message: "Admin sign-in is required." });
   }
   if (isAdminSessionApi && !(await isAuthorizedAdminSession(session))) {
+    return res.status(401).json({ success: false, message: "Admin sign-in is required." });
+  }
+  if (isAdminStaffApi && !(await isAuthorizedAdminSession(session))) {
     return res.status(401).json({ success: false, message: "Admin sign-in is required." });
   }
   if (isStaffSessionApi && !(await isAuthorizedStaffSession(session))) {
@@ -1073,10 +1083,12 @@ adminAllowlistSchema.index(
 const AdminAllowlist = mongoose.model("AdminAllowlist", adminAllowlistSchema);
 
 const staffAllowlistSchema = new mongoose.Schema({
+  name: { type: String, trim: true, maxlength: 80 },
   email: {
     type: String,
     lowercase: true,
     trim: true,
+    maxlength: 120,
     match: /^[^\s@]+@[^\s@]+\.[^\s@]+$/
   },
   phone: {
@@ -1308,6 +1320,127 @@ app.get("/api/admin/session", (req, res) => {
     email: req.authSession?.email?.toLowerCase() || null,
     canAccessGoogleSheets: Boolean(req.authSession?.email)
   });
+});
+
+app.get("/api/admin/staff", async (req, res) => {
+  try {
+    const staff = await StaffAllowlist.find({})
+      .select("name email phone enabled")
+      .sort({ name: 1, email: 1, phone: 1 })
+      .lean();
+    res.json({
+      success: true,
+      staff: staff.map((member) => ({
+        id: String(member._id),
+        name: member.name || "",
+        email: member.email || "",
+        phone: member.phone || "",
+        enabled: member.enabled !== false
+      }))
+    });
+  } catch (error) {
+    console.error("Unable to list staff allowlist entries:", error.message);
+    res.status(500).json({ success: false, message: "Unable to load staff right now." });
+  }
+});
+
+app.get("/api/admin/staff/:id", async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ success: false, message: "Invalid staff record." });
+  }
+  try {
+    const member = await StaffAllowlist.findById(req.params.id)
+      .select("name email phone enabled")
+      .lean();
+    if (!member) {
+      return res.status(404).json({ success: false, message: "Staff record was not found." });
+    }
+    res.json({
+      success: true,
+      staff: {
+        id: String(member._id),
+        name: member.name || "",
+        email: member.email || "",
+        phone: member.phone || "",
+        enabled: member.enabled !== false
+      }
+    });
+  } catch (error) {
+    console.error("Unable to load staff profile:", error.message);
+    res.status(500).json({ success: false, message: "Unable to load this staff profile." });
+  }
+});
+
+app.post("/api/admin/staff", async (req, res) => {
+  const { name, email, phone } = req.body || {};
+  const normalizedName = typeof name === "string" ? name.trim() : "";
+  const emailProvided = email !== undefined && email !== null && email !== "";
+  const phoneProvided = phone !== undefined && phone !== null && phone !== "";
+  if ((emailProvided && typeof email !== "string") ||
+      (phoneProvided && typeof phone !== "string")) {
+    return res.status(400).json({ success: false, message: "Enter valid staff contact details." });
+  }
+  const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+  const normalizedPhone = typeof phone === "string" && phone.trim()
+    ? normalizeIndianMobile(phone)
+    : null;
+
+  if (!normalizedName || normalizedName.length > 80) {
+    return res.status(400).json({ success: false, message: "Enter a staff name of 1 to 80 characters." });
+  }
+  if (normalizedEmail && (normalizedEmail.length > 120 || !isValidEmail(normalizedEmail))) {
+    return res.status(400).json({ success: false, message: "Enter a valid staff email address." });
+  }
+  if (phoneProvided && !normalizedPhone) {
+    return res.status(400).json({ success: false, message: "Enter a valid Indian mobile number." });
+  }
+  if (!normalizedEmail && !normalizedPhone) {
+    return res.status(400).json({ success: false, message: "Enter an email address, a phone number, or both." });
+  }
+
+  try {
+    const staffMember = await StaffAllowlist.create({
+      name: normalizedName,
+      ...(normalizedEmail ? { email: normalizedEmail } : {}),
+      ...(normalizedPhone ? { phone: normalizedPhone } : {}),
+      enabled: true
+    });
+    res.status(201).json({
+      success: true,
+      staff: {
+        id: String(staffMember._id),
+        name: staffMember.name,
+        email: staffMember.email || "",
+        phone: staffMember.phone || "",
+        enabled: true
+      }
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ success: false, message: "That staff email or phone is already listed." });
+    }
+    if (error.name === "ValidationError") {
+      return res.status(400).json({ success: false, message: "Enter valid staff details." });
+    }
+    console.error("Unable to add staff allowlist entry:", error.message);
+    res.status(500).json({ success: false, message: "Unable to add staff right now." });
+  }
+});
+
+app.delete("/api/admin/staff/:id", async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ success: false, message: "Invalid staff record." });
+  }
+  try {
+    const removed = await StaffAllowlist.findByIdAndDelete(req.params.id);
+    if (!removed) {
+      return res.status(404).json({ success: false, message: "Staff record was not found." });
+    }
+    res.json({ success: true });
+  } catch (error) {
+    console.error("Unable to delete staff allowlist entry:", error.message);
+    res.status(500).json({ success: false, message: "Unable to remove staff right now." });
+  }
 });
 
 app.get("/api/admin/datasets", async (req, res) => {

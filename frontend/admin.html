@@ -16,6 +16,17 @@
             <a class="admin-brand" href="gym.html" aria-label="Pro Fitness Gym home">
                 <img src="photos/logo.png" alt="Pro Fitness Gym">
             </a>
+            <button class="hamburger" type="button" aria-label="Open navigation menu" aria-expanded="false">
+                <i class="fas fa-bars" aria-hidden="true"></i>
+            </button>
+            <ul class="nav-links">
+                <a href="gym.html"><i class="fas fa-home" aria-hidden="true"></i> Home</a>
+                <a href="teams.html"><i class="fas fa-users" aria-hidden="true"></i> Our Team</a>
+                <a href="services.html"><i class="fas fa-dumbbell" aria-hidden="true"></i> Services</a>
+                <a href="gallery.html"><i class="fas fa-images" aria-hidden="true"></i> Gallery</a>
+                <a href="contact.html"><i class="fas fa-envelope" aria-hidden="true"></i> Contact</a>
+                <a href="faq.html"><i class="fas fa-question-circle" aria-hidden="true"></i> FAQ</a>
+            </ul>
             <div class="admin-nav-account">
                 <span id="adminInfoDisplay">Administrator</span>
                 <button type="button" class="admin-logout" id="logoutButton">
@@ -23,49 +34,75 @@
                 </button>
             </div>
         </nav>
-    </header>//tryyy//
+    </header>
 
     <main class="admin-sheets-page">
-        <aside class="sheets-sidebar" aria-label="Google spreadsheet navigation">
+        <aside class="sheets-sidebar" aria-label="Admin workspace navigation">
             <div class="sheets-sidebar-heading">
                 <div>
                     <p class="sheets-eyebrow">ADMIN WORKSPACE</p>
-                    <h1>Your spreadsheets</h1>
+                    <h1>Workspace</h1>
                 </div>
-                <button type="button" class="icon-button" id="refreshSheetsButton"
-                    aria-label="Refresh spreadsheet list" title="Refresh spreadsheet list" hidden>
-                    <i class="fas fa-sync-alt" aria-hidden="true"></i>
+            </div>
+
+            <nav class="admin-workspace-nav" aria-label="Admin sections">
+                <button type="button" class="admin-workspace-link active" id="spreadsheetsNavButton"
+                    aria-current="page">
+                    <i class="fas fa-table" aria-hidden="true"></i> Google spreadsheets
+                </button>
+                <button type="button" class="admin-workspace-link" id="staffNavButton">
+                    <i class="fas fa-users" aria-hidden="true"></i> Staff
+                </button>
+            </nav>
+
+            <div id="spreadsheetSidebarPanel">
+                <div class="sheets-sidebar-heading spreadsheet-sidebar-title">
+                    <div>
+                        <p class="sheets-eyebrow">GOOGLE DRIVE</p>
+                        <h2>Your spreadsheets</h2>
+                    </div>
+                    <button type="button" class="icon-button" id="refreshSheetsButton"
+                        aria-label="Refresh spreadsheet list" title="Refresh spreadsheet list" hidden>
+                        <i class="fas fa-sync-alt" aria-hidden="true"></i>
+                    </button>
+                </div>
+
+                <button type="button" class="create-spreadsheet-button" id="createSpreadsheetButton" hidden>
+                    <i class="fas fa-plus" aria-hidden="true"></i> New spreadsheet
+                </button>
+                <button type="button" class="create-spreadsheet-button connect-google-button"
+                    id="connectGoogleSheetsButton" hidden>
+                    <i class="fab fa-google" aria-hidden="true"></i> Connect Google Sheets
+                </button>
+                <p id="googleConnectStatus" class="google-account google-connect-status"
+                    role="status" aria-live="polite"></p>
+                <p id="googleAccount" class="google-account" aria-live="polite"></p>
+                <p class="google-permissions-note">
+                    Admin email or phone sign-in opens the workspace. Connect an authorized Google account to access spreadsheets.
+                </p>
+
+                <label class="sr-only" for="spreadsheetSearch">Filter spreadsheets</label>
+                <input id="spreadsheetSearch" class="spreadsheet-search" type="search"
+                    placeholder="Filter spreadsheets..." hidden>
+                <p id="spreadsheetListStatus" class="spreadsheet-list-status" aria-live="polite">
+                    Sign in with Google to view spreadsheets.
+                </p>
+                <div id="spreadsheetList" class="spreadsheet-list" role="list"></div>
+                <button type="button" class="load-more-sheets" id="loadMoreSheetsButton" hidden>
+                    Load more
                 </button>
             </div>
-
-            <button type="button" class="create-spreadsheet-button" id="createSpreadsheetButton" hidden>
-                <i class="fas fa-plus" aria-hidden="true"></i> New spreadsheet
-            </button>
-            <p id="googleAccount" class="google-account" aria-live="polite"></p>
-            <p class="google-permissions-note">
-                Spreadsheets load automatically after Google admin sign-in. Email OTP and phone sign-ins do not grant Google Sheets access.
-            </p>
-
-            <label class="sr-only" for="spreadsheetSearch">Filter spreadsheets</label>
-            <input id="spreadsheetSearch" class="spreadsheet-search" type="search"
-                placeholder="Filter spreadsheets..." hidden>
-            <p id="spreadsheetListStatus" class="spreadsheet-list-status" aria-live="polite">
-                Sign in with Google to view spreadsheets.
-            </p>
-            <div id="spreadsheetList" class="spreadsheet-list" role="list"></div>
-            <button type="button" class="load-more-sheets" id="loadMoreSheetsButton" hidden>
-                Load more
-            </button>
         </aside>
 
-        <section class="sheets-main" aria-label="Spreadsheet editor">
-            <div id="sheetsWelcome" class="sheets-welcome">
-                <div class="sheets-welcome-icon"><i class="fas fa-table" aria-hidden="true"></i></div>
-                <h2>Loading your spreadsheets</h2>
-                <p>Your latest spreadsheet opens automatically. Choose a different spreadsheet from the side panel at any time.</p>
-            </div>
+        <section class="sheets-main" aria-label="Admin workspace section">
+            <div id="spreadsheetView">
+                <div id="sheetsWelcome" class="sheets-welcome">
+                    <div class="sheets-welcome-icon"><i class="fas fa-table" aria-hidden="true"></i></div>
+                    <h2>Loading your spreadsheets</h2>
+                    <p>Your latest spreadsheet opens automatically. Choose a different spreadsheet from the side panel at any time.</p>
+                </div>
 
-            <section id="spreadsheetWorkspace" class="spreadsheet-workspace" hidden>
+                <section id="spreadsheetWorkspace" class="spreadsheet-workspace" hidden>
                 <div class="spreadsheet-heading">
                     <div class="spreadsheet-title-group">
                         <p class="sheets-eyebrow">GOOGLE SHEETS</p>
@@ -126,6 +163,54 @@
 
                 <div id="sheetGridStatus" class="sheet-grid-status" role="status" aria-live="polite"></div>
                 <div id="sheetGridContainer" class="sheet-grid-container"></div>
+                </section>
+            </div>
+
+            <section id="staffView" class="staff-view" aria-labelledby="staff-heading" hidden>
+                <div class="staff-view-heading">
+                    <div>
+                        <p class="sheets-eyebrow">ACCESS MANAGEMENT</p>
+                        <h2 id="staff-heading">Staff</h2>
+                        <p>Manage who can sign in to the staff workspace.</p>
+                    </div>
+                    <button type="button" class="icon-button" id="refreshStaffButton"
+                        aria-label="Refresh staff list" title="Refresh staff list">
+                        <i class="fas fa-sync-alt" aria-hidden="true"></i>
+                    </button>
+                </div>
+
+                <form id="staffForm" class="staff-form">
+                    <label>
+                        Name
+                        <input id="newStaffName" name="name" type="text" maxlength="80"
+                            autocomplete="name" required>
+                    </label>
+                    <label>
+                        Email <span>(optional)</span>
+                        <input id="newStaffEmail" name="email" type="email" maxlength="120"
+                            autocomplete="email">
+                    </label>
+                    <label>
+                        Phone <span>(optional)</span>
+                        <input id="newStaffPhone" name="phone" type="tel" maxlength="13"
+                            inputmode="tel" autocomplete="tel" placeholder="10 digits or +91">
+                    </label>
+                    <button type="submit" class="staff-submit-button" id="addStaffButton">
+                        <i class="fas fa-user-plus" aria-hidden="true"></i> Add staff
+                    </button>
+                    <p class="staff-form-hint">Add an email, a phone number, or both. At least one is required for sign-in.</p>
+                </form>
+
+                <p id="staffStatus" class="staff-status" role="status" aria-live="polite"></p>
+                <div class="staff-table-wrap">
+                    <table class="staff-table">
+                        <thead>
+                            <tr><th>Name</th><th>Email</th><th>Phone</th><th>Access</th><th>Action</th></tr>
+                        </thead>
+                        <tbody id="staffRows"></tbody>
+                    </table>
+                    <p id="staffEmpty" class="staff-empty" hidden>No staff accounts have been added.</p>
+                </div>
             </section>
 
             <div id="adminStatus" class="admin-status" role="status" aria-live="polite" hidden></div>
@@ -133,6 +218,8 @@
     </main>
 
     <script src="api-config.js"></script>
+    <script src="google-login.js"></script>
+    <script src="auth.js"></script>
     <script src="admin.js"></script>
 </body>
 

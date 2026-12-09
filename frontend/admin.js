@@ -21,16 +21,46 @@ const state = {
   gridRequest: 0,
   spreadsheetRequest: 0,
   isSaving: false,
-  statusTimer: null
+  statusTimer: null,
+  staff: []
 };
 
 const elements = {};
 
 document.addEventListener("DOMContentLoaded", initializeAdminWorkspace);
 
+const adminMenuButton = document.querySelector(".hamburger");
+const adminNavLinks = document.querySelector("body > header .nav-links");
+adminMenuButton.addEventListener("click", () => {
+  const isOpen = adminNavLinks.classList.toggle("show");
+  adminMenuButton.setAttribute("aria-expanded", String(isOpen));
+});
+adminNavLinks.addEventListener("click", (event) => {
+  if (event.target.closest("a[href]")) {
+    adminNavLinks.classList.remove("show");
+    adminMenuButton.setAttribute("aria-expanded", "false");
+  }
+});
+
 async function initializeAdminWorkspace() {
   [
     "adminInfoDisplay",
+    "spreadsheetSidebarPanel",
+    "spreadsheetView",
+    "spreadsheetsNavButton",
+    "staffNavButton",
+    "staffView",
+    "refreshStaffButton",
+    "staffForm",
+    "newStaffName",
+    "newStaffEmail",
+    "newStaffPhone",
+    "addStaffButton",
+    "staffStatus",
+    "staffRows",
+    "staffEmpty",
+    "connectGoogleSheetsButton",
+    "googleConnectStatus",
     "googleAccount",
     "refreshSheetsButton",
     "createSpreadsheetButton",
@@ -82,6 +112,17 @@ async function initializeAdminWorkspace() {
   elements.addRowsButton.addEventListener("click", () => appendGrid("ROWS", 50));
   elements.addColumnsButton.addEventListener("click", () => appendGrid("COLUMNS", 10));
   elements.logoutButton.addEventListener("click", logout);
+  elements.connectGoogleSheetsButton.addEventListener("click", () => {
+    window.connectGoogleSheetsForAdmin(
+      elements.connectGoogleSheetsButton,
+      elements.googleConnectStatus
+    );
+  });
+  elements.spreadsheetsNavButton.addEventListener("click", () => setAdminView("spreadsheets"));
+  elements.staffNavButton.addEventListener("click", () => setAdminView("staff"));
+  elements.refreshStaffButton.addEventListener("click", loadStaffDirectory);
+  elements.staffForm.addEventListener("submit", addStaffMember);
+  elements.staffRows.addEventListener("click", handleStaffAction);
 
   try {
     const response = await window.proFitnessApiFetch("/api/admin/session");
@@ -93,9 +134,17 @@ async function initializeAdminWorkspace() {
 
     state.adminEmail = typeof result.email === "string" ? result.email.toLowerCase() : null;
     elements.adminInfoDisplay.textContent = state.adminEmail || "Phone-based admin";
+    await loadStaffDirectory();
+    if (!sessionStorage.getItem("adminGoogleAccessToken")) {
+      window.initializeGoogleSheetsConnection(
+        elements.connectGoogleSheetsButton,
+        elements.googleConnectStatus
+      );
+    }
     if (!state.adminEmail || !result.canAccessGoogleSheets) {
-      elements.googleAccount.textContent = "Sign in with Google to load spreadsheets automatically.";
-      elements.spreadsheetListStatus.textContent = "Email OTP and phone sign-ins do not provide Google Sheets access.";
+      elements.googleAccount.textContent = "Admin access verified.";
+      elements.connectGoogleSheetsButton.hidden = false;
+      elements.spreadsheetListStatus.textContent = "Connect an authorized Google account to view spreadsheets.";
       return;
     }
 
@@ -104,6 +153,159 @@ async function initializeAdminWorkspace() {
     console.error("Unable to verify the admin session:", error);
     showStatus(error.message || "Unable to verify the admin session.", "error");
   }
+}
+
+function setAdminView(view) {
+  const showStaff = view === "staff";
+  if (showStaff && !confirmDiscardChanges()) return;
+
+  elements.spreadsheetSidebarPanel.hidden = showStaff;
+  elements.spreadsheetView.hidden = showStaff;
+  elements.staffView.hidden = !showStaff;
+  elements.spreadsheetsNavButton.classList.toggle("active", !showStaff);
+  elements.staffNavButton.classList.toggle("active", showStaff);
+  if (showStaff) {
+    elements.spreadsheetsNavButton.removeAttribute("aria-current");
+    elements.staffNavButton.setAttribute("aria-current", "page");
+    loadStaffDirectory();
+  } else {
+    elements.staffNavButton.removeAttribute("aria-current");
+    elements.spreadsheetsNavButton.setAttribute("aria-current", "page");
+  }
+}
+
+async function adminStaffApiFetch(url, options = {}) {
+  const response = await window.proFitnessApiFetch(url, options);
+  const result = await readJsonResponse(response);
+  if (!response.ok || !result.success) {
+    throw new Error(result.message || `Staff request failed (HTTP ${response.status}).`);
+  }
+  return result;
+}
+
+async function loadStaffDirectory() {
+  elements.refreshStaffButton.disabled = true;
+  setStaffStatus("Loading staff...");
+  try {
+    const result = await adminStaffApiFetch("/api/admin/staff");
+    state.staff = Array.isArray(result.staff) ? result.staff : [];
+    renderStaffDirectory();
+    setStaffStatus(state.staff.length === 1 ? "1 staff account." : `${state.staff.length} staff accounts.`);
+  } catch (error) {
+    console.error("Unable to load staff directory:", error);
+    setStaffStatus(error.message || "Unable to load staff.", "error");
+  } finally {
+    elements.refreshStaffButton.disabled = false;
+  }
+}
+
+function renderStaffDirectory() {
+  elements.staffRows.replaceChildren();
+  elements.staffEmpty.hidden = state.staff.length > 0;
+
+  state.staff.forEach((staffMember) => {
+    const row = document.createElement("tr");
+    const nameCell = document.createElement("td");
+    const displayName = staffMember.name || staffMember.email || staffMember.phone || "Staff member";
+    if (staffMember.enabled) {
+      const profileUrl = new URL("staff.html", window.location.href);
+      profileUrl.searchParams.set("adminView", staffMember.id);
+      const nameLink = document.createElement("a");
+      nameLink.className = "staff-name-link";
+      nameLink.href = `${profileUrl.pathname}${profileUrl.search}`;
+      nameLink.textContent = displayName;
+      nameCell.appendChild(nameLink);
+    } else {
+      nameCell.textContent = displayName;
+    }
+
+    const emailCell = document.createElement("td");
+    emailCell.textContent = staffMember.email || "—";
+    const phoneCell = document.createElement("td");
+    phoneCell.textContent = staffMember.phone || "—";
+    const accessCell = document.createElement("td");
+    const accessBadge = document.createElement("span");
+    accessBadge.className = `staff-access-badge${staffMember.enabled ? "" : " inactive"}`;
+    accessBadge.textContent = staffMember.enabled ? "Enabled" : "Disabled";
+    accessCell.appendChild(accessBadge);
+
+    const actionCell = document.createElement("td");
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.className = "staff-row-delete";
+    deleteButton.dataset.staffId = staffMember.id;
+    deleteButton.setAttribute("aria-label", `Remove ${displayName} from staff access`);
+    deleteButton.title = "Remove staff access";
+    deleteButton.innerHTML = '<i class="fas fa-trash" aria-hidden="true"></i>';
+    actionCell.appendChild(deleteButton);
+
+    row.append(nameCell, emailCell, phoneCell, accessCell, actionCell);
+    elements.staffRows.appendChild(row);
+  });
+}
+
+async function addStaffMember(event) {
+  event.preventDefault();
+  const values = Object.fromEntries(new FormData(elements.staffForm).entries());
+  const payload = {
+    name: values.name.trim(),
+    email: values.email.trim(),
+    phone: values.phone.trim()
+  };
+  if (!payload.email && !payload.phone) {
+    setStaffStatus("Enter an email address, a phone number, or both.", "error");
+    return;
+  }
+
+  elements.addStaffButton.disabled = true;
+  setStaffStatus("Adding staff...");
+  try {
+    const result = await adminStaffApiFetch("/api/admin/staff", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    state.staff.push(result.staff);
+    state.staff.sort((first, second) =>
+      (first.name || first.email || first.phone).localeCompare(second.name || second.email || second.phone)
+    );
+    renderStaffDirectory();
+    elements.staffForm.reset();
+    setStaffStatus(`${payload.name} added to staff access.`, "success");
+  } catch (error) {
+    console.error("Unable to add staff member:", error);
+    setStaffStatus(error.message || "Unable to add staff.", "error");
+  } finally {
+    elements.addStaffButton.disabled = false;
+  }
+}
+
+async function handleStaffAction(event) {
+  const button = event.target.closest("button[data-staff-id]");
+  if (!button) return;
+  const staffMember = state.staff.find((member) => member.id === button.dataset.staffId);
+  if (!staffMember) return;
+  const displayName = staffMember.name || staffMember.email || staffMember.phone || "this staff member";
+  if (!window.confirm(`Remove ${displayName}'s staff sign-in access?`)) return;
+
+  button.disabled = true;
+  try {
+    await adminStaffApiFetch(`/api/admin/staff/${encodeURIComponent(staffMember.id)}`, {
+      method: "DELETE"
+    });
+    state.staff = state.staff.filter((member) => member.id !== staffMember.id);
+    renderStaffDirectory();
+    setStaffStatus(`${displayName} removed from staff access.`, "success");
+  } catch (error) {
+    console.error("Unable to remove staff member:", error);
+    setStaffStatus(error.message || "Unable to remove staff.", "error");
+    button.disabled = false;
+  }
+}
+
+function setStaffStatus(message, type = "") {
+  elements.staffStatus.textContent = message;
+  elements.staffStatus.className = `staff-status ${type}`;
 }
 
 async function readJsonResponse(response) {
@@ -151,8 +353,9 @@ async function handleGoogleAuthorization(response) {
 async function loadSignedInGoogleAccount() {
   const accessToken = sessionStorage.getItem("adminGoogleAccessToken");
   if (!accessToken) {
-    elements.googleAccount.textContent = "Sign in with Google to load spreadsheets automatically.";
-    elements.spreadsheetListStatus.textContent = "This admin session did not grant Google Sheets access.";
+    elements.googleAccount.textContent = "Admin access verified.";
+    elements.connectGoogleSheetsButton.hidden = false;
+    elements.spreadsheetListStatus.textContent = "Connect an authorized Google account to view spreadsheets.";
     return;
   }
 
@@ -166,12 +369,15 @@ async function loadSignedInGoogleAccount() {
     if (!userResponse.ok || user.email_verified !== true || googleEmail !== state.adminEmail) {
       sessionStorage.removeItem("adminGoogleAccessToken");
       elements.googleAccount.textContent = "Sign in with Google to load spreadsheets automatically.";
+      elements.connectGoogleSheetsButton.hidden = false;
       elements.spreadsheetListStatus.textContent = "Google Sheets access has expired. Sign in with Google again.";
       return;
     }
 
     state.accessToken = accessToken;
     elements.googleAccount.textContent = `Google account: ${googleEmail}`;
+    elements.connectGoogleSheetsButton.hidden = true;
+    elements.googleConnectStatus.textContent = "";
     elements.refreshSheetsButton.hidden = false;
     elements.createSpreadsheetButton.hidden = false;
     elements.spreadsheetSearch.hidden = false;
@@ -180,6 +386,7 @@ async function loadSignedInGoogleAccount() {
     console.error("Unable to restore Google Sheets access:", error);
     sessionStorage.removeItem("adminGoogleAccessToken");
     elements.googleAccount.textContent = "Sign in with Google to load spreadsheets automatically.";
+    elements.connectGoogleSheetsButton.hidden = false;
     elements.spreadsheetListStatus.textContent = error.message || "Unable to restore Google Sheets access.";
   }
 }
@@ -811,7 +1018,8 @@ function clearGoogleSession() {
   elements.spreadsheetWorkspace.hidden = true;
   elements.sheetsWelcome.hidden = false;
   elements.sheetGridContainer.replaceChildren();
-  setSpreadsheetListStatus("Sign in with Google to view spreadsheets.");
+  elements.connectGoogleSheetsButton.hidden = false;
+  setSpreadsheetListStatus("Connect an authorized Google account to view spreadsheets.");
   updateSaveButton();
 }
 

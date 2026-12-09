@@ -15,6 +15,13 @@ function showStaffSignInPanel(method) {
   document.getElementById("staffPhoneTab").setAttribute("aria-selected", String(!emailSelected));
 }
 
+const staffSignInParams = new URLSearchParams(window.location.search);
+const selectedStaffEmail = staffSignInParams.get("email");
+const selectedStaffPhone = staffSignInParams.get("phone");
+if (selectedStaffEmail) emailInput.value = selectedStaffEmail;
+if (selectedStaffPhone) document.getElementById("staffPhone").value = selectedStaffPhone;
+if (!selectedStaffEmail && selectedStaffPhone) showStaffSignInPanel("phone");
+
 document.getElementById("staffEmailTab").addEventListener("click", () => showStaffSignInPanel("email"));
 document.getElementById("staffPhoneTab").addEventListener("click", () => showStaffSignInPanel("phone"));
 window.initializePhoneOtpLogin("staff");

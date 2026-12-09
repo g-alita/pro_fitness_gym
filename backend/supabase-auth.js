@@ -16,7 +16,8 @@ function getSupabaseConfig() {
 
   return {
     authUrl: `${supabaseUrl.replace(/\/+$/, "")}/auth/v1`,
-    anonKey: supabaseAnonKey
+    apiKey: supabaseAnonKey,
+    isLegacyJwtKey: /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(supabaseAnonKey)
   };
 }
 
@@ -31,8 +32,8 @@ async function requestSupabaseAuth(path, payload) {
     response = await fetch(`${config.authUrl}/${path}`, {
       method: "POST",
       headers: {
-        apikey: config.anonKey,
-        Authorization: `Bearer ${config.anonKey}`,
+        apikey: config.apiKey,
+        ...(config.isLegacyJwtKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
         "Content-Type": "application/json"
       },
       body: JSON.stringify(payload),

@@ -324,6 +324,40 @@ async function initializeStaffDashboard() {
   }
 }
 
+async function initializeAdminStaffProfile(staffId) {
+  const accessStatus = document.getElementById("staff-access-status");
+  accessStatus.textContent = "Loading staff profile...";
+  try {
+    const response = await window.proFitnessApiFetch(`/api/admin/staff/${encodeURIComponent(staffId)}`);
+    const result = await response.json();
+    if (response.status === 401) {
+      window.location.replace("signin-admin.html");
+      return;
+    }
+    if (!response.ok || !result.success || !result.staff) {
+      throw new Error(result.message || "Unable to load this staff profile.");
+    }
+
+    const staffMember = result.staff;
+    const displayName = staffMember.name || staffMember.email || staffMember.phone || "Staff member";
+    document.getElementById("admin-staff-name").textContent = displayName;
+    document.getElementById("admin-staff-email").textContent = staffMember.email || "Not provided";
+    document.getElementById("admin-staff-phone").textContent = staffMember.phone || "Not provided";
+    document.getElementById("admin-staff-access").textContent = staffMember.enabled ? "Enabled" : "Disabled";
+    document.title = `${displayName} | Staff Profile | Pro Fitness Gym`;
+
+    const initials = displayName.trim().split(/\s+/).filter(Boolean)
+      .slice(0, 2).map((part) => part[0].toUpperCase()).join("");
+    if (initials) document.getElementById("admin-staff-avatar").textContent = initials;
+
+    document.getElementById("admin-staff-profile-view").hidden = false;
+    accessStatus.hidden = true;
+  } catch (error) {
+    console.error("Unable to load admin staff profile:", error);
+    accessStatus.textContent = error.message || "Unable to load this staff profile.";
+  }
+}
+
 document.getElementById("staff-logout").addEventListener("click", async () => {
   const logoutButton = document.getElementById("staff-logout");
   logoutButton.disabled = true;
@@ -362,4 +396,6 @@ navLinks.addEventListener("click", (event) => {
   }
 });
 
-initializeStaffDashboard();
+const adminStaffId = new URLSearchParams(window.location.search).get("adminView");
+if (adminStaffId) initializeAdminStaffProfile(adminStaffId);
+else initializeStaffDashboard();
