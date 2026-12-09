@@ -8,6 +8,7 @@ on:
     paths:
       - 'backend/**'
       - '.github/workflows/deploy-lambda.yml'
+
   workflow_dispatch:
 
 permissions:
@@ -22,28 +23,30 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
-          aws-region: ap-southeast-2
+          node-version: '20'
 
-      - name: Verify AWS identity
-        run: aws sts get-caller-identity
-
-      - name: Install dependencies
+      - name: Install backend dependencies
         working-directory: backend
         run: npm ci --omit=dev
 
-      - name: Package backend
+      - name: Create deployment ZIP
         run: |
           cd backend
-          zip -r "$GITHUB_WORKSPACE/lambda.zip" . \
-            -x ".env" \
-            -x ".git/*"
+          zip -r ../deployment.zip . \
+            -x "*.git*" \
+            -x "*.env"
 
-      - name: Deploy to Lambda
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-south-1
+
+      - name: Deploy to AWS Lambda
         run: |
           aws lambda update-function-code \
             --function-name profitnessgym \
-            --zip-file fileb://lambda.zip
+            --zip-file fileb://deployment.zip
