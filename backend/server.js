@@ -11,11 +11,17 @@ const mongoose = require("mongoose");
 const { OAuth2Client } = require("google-auth-library");
 const bcrypt = require("bcryptjs");
 const crypto = require("crypto");
+const QRCode = require("qrcode");
 const nodemailer = require("nodemailer");
 const rateLimit = require("express-rate-limit");
 const { getContactEmail, isResendConfigured, sendEmail } = require("./email");
 const { sendEmailOtp, verifyEmailOtp } = require("./supabase-auth");
-const { isWhatsAppConfigured, sendWhatsAppOtp } = require("./whatsapp");
+const {
+  isWhatsAppConfigured,
+  isTurfBookingWhatsAppConfigured,
+  sendWhatsAppOtp,
+  sendTurfBookingConfirmation
+} = require("./whatsapp");
 
 // ===== App Setup =====
 const app = express();
@@ -48,7 +54,14 @@ const turfCheckoutLimiter = rateLimit({
   limit: 10,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { success: false, message: "Too many payment attempts. Please try again later." }
+  message: { success: false, message: "Too many turf booking attempts. Please try again later." }
+});
+const turfPassLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: "Too many turf pass checks. Please try again later." }
 });
 const faqSearchLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -432,6 +445,7 @@ app.use(async (req, res, next) => {
   const isAdminDatasetApi = req.path === "/api/admin/datasets" ||
     req.path.startsWith("/api/admin/datasets/");
   const isStaffSessionApi = req.path === "/api/staff/session";
+  const isTurfPassCheckInApi = req.path === "/api/staff/turf-bookings/check-in";
 
   if (isAdminPage && !(await isAuthorizedAdminSession(session))) {
     return res.redirect("/signin-admin.html");
@@ -459,6 +473,9 @@ app.use(async (req, res, next) => {
     return res.status(401).json({ success: false, message: "Admin sign-in is required." });
   }
   if (isStaffSessionApi && !(await isAuthorizedStaffSession(session))) {
+    return res.status(401).json({ success: false, message: "Staff sign-in is required." });
+  }
+  if (isTurfPassCheckInApi && !(await isAuthorizedStaffSession(session))) {
     return res.status(401).json({ success: false, message: "Staff sign-in is required." });
   }
   req.authSession = session;
@@ -1162,19 +1179,25 @@ const PasswordResetToken = mongoose.model("PasswordResetToken", passwordResetTok
 
 const turfBookingSchema = new mongoose.Schema({
   bookingId: { type: String, required: true, unique: true },
-  gateway: { type: String, required: true, enum: ["cashfree", "razorpay"] },
+  gateway: { type: String, required: true, enum: ["cashfree", "razorpay", "manual"] },
   providerOrderId: { type: String, required: true, unique: true },
   paymentStatus: {
     type: String,
     required: true,
-    enum: ["payment_pending", "paid", "payment_failed"],
-    default: "payment_pending"
+    enum: ["not_required", "payment_pending", "paid", "payment_failed"],
+    default: "not_required"
+  },
+  bookingStatus: {
+    type: String,
+    enum: ["pending_payment", "confirmed", "cancelled"],
+    default: "pending_payment"
   },
   type: { type: String, required: true, enum: ["Group", "Tournament"] },
   name: { type: String, required: true, maxlength: 120 },
   email: { type: String, required: true, lowercase: true, maxlength: 254 },
   phone: { type: String, required: true, match: /^\+91[6-9]\d{9}$/ },
-  eventName: { type: String, required: true, maxlength: 100 },
+  whatsappConsent: { type: Boolean, required: true, default: false },
+  eventName: { type: String, trim: true, maxlength: 100, default: "" },
   participants: { type: Number, required: true, min: 2, max: 100 },
   notes: { type: String, maxlength: 500, default: "" },
   slots: [{
@@ -1182,9 +1205,17 @@ const turfBookingSchema = new mongoose.Schema({
     time: { type: String, required: true },
     price: { type: Number, required: true }
   }],
+  subtotalInPaise: { type: Number, required: true, min: 1 },
+  platformFeeInPaise: { type: Number, required: true, min: 0 },
+  platformFeeGstInPaise: { type: Number, required: true, min: 0 },
   amountInPaise: { type: Number, required: true, min: 1 },
-  paymentId: { type: String, default: "" }
+  paymentId: { type: String, default: "" },
+  qrTokenHash: { type: String, default: undefined },
+  emailDeliveryStatus: { type: String, enum: ["pending", "sent", "failed"], default: "pending" },
+  whatsappDeliveryStatus: { type: String, enum: ["pending", "sent", "failed"], default: "pending" },
+  checkedInAt: { type: Date, default: null }
 }, { timestamps: true, collection: "turf_bookings" });
+turfBookingSchema.index({ qrTokenHash: 1 }, { unique: true, sparse: true });
 const TurfBooking = gymDatabaseConnection.model("TurfBooking", turfBookingSchema);
 
 // ===== Static File Serving =====
@@ -1318,17 +1349,24 @@ function validateTurfBooking(body) {
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const phone = normalizeIndianMobile(body.phone);
   const eventName = typeof body.eventName === "string" ? body.eventName.trim() : "";
+  if (body.eventName !== undefined && typeof body.eventName !== "string") {
+    return { error: "The optional group or tournament name must be text." };
+  }
   if (body.notes !== undefined && typeof body.notes !== "string") {
     return { error: "Booking notes must be text." };
   }
   const notes = typeof body.notes === "string" ? body.notes.trim() : "";
   const participants = body.participants;
   const maxParticipants = body.type === "Group" ? 30 : 100;
+  if (body.whatsappConsent !== true) {
+    return { error: "Agree to receive the entry pass on WhatsApp to confirm this booking." };
+  }
   if (name.length < 2 || name.length > 120 || !isValidEmail(email) ||
-      email.length > 254 || !phone || eventName.length < 2 || eventName.length > 100 ||
+      email.length > 254 || !phone || (eventName.length > 0 && eventName.length < 2) ||
+      eventName.length > 100 ||
       !Number.isInteger(participants) || participants < 2 || participants > maxParticipants ||
       notes.length > 500) {
-    return { error: "Check your name, email, WhatsApp number, event details, and participant count." };
+    return { error: "Check your name, email, WhatsApp number, optional event name, and participant count." };
   }
 
   const indiaNow = getIndiaDateParts();
@@ -1371,12 +1409,24 @@ function validateTurfBooking(body) {
       name,
       email,
       phone,
+      whatsappConsent: true,
       eventName,
       participants,
       notes,
       slots,
-      amountInPaise: slots.reduce((total, slot) => total + slot.price * 100, 0)
+      subtotalInPaise: slots.reduce((total, slot) => total + slot.price * 100, 0)
     }
+  };
+}
+
+function addTurfBookingFees(booking) {
+  const platformFeeInPaise = Math.round(booking.subtotalInPaise * 195 / 10000);
+  const platformFeeGstInPaise = Math.round(platformFeeInPaise * 18 / 100);
+  return {
+    ...booking,
+    platformFeeInPaise,
+    platformFeeGstInPaise,
+    amountInPaise: booking.subtotalInPaise + platformFeeInPaise + platformFeeGstInPaise
   };
 }
 
@@ -1413,7 +1463,313 @@ function createTurfReturnUrl(bookingId, gateway) {
   return returnUrl.toString();
 }
 
+function createTurfPassUrl(token) {
+  const baseUrl = process.env.APP_BASE_URL;
+  if (!baseUrl) throw new Error("APP_BASE_URL is not configured.");
+  const configuredBaseUrl = new URL(baseUrl);
+  if (!["http:", "https:"].includes(configuredBaseUrl.protocol) ||
+      configuredBaseUrl.username || configuredBaseUrl.password) {
+    throw new Error("APP_BASE_URL must be an HTTP(S) URL without credentials.");
+  }
+  const passUrl = new URL("/turf-pass.html", configuredBaseUrl);
+  passUrl.searchParams.set("token", token);
+  return passUrl.toString();
+}
+
+function formatTurfAmount(amountInPaise) {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }).format(amountInPaise / 100);
+}
+
+function formatTurfBookingSlots(slots) {
+  return slots.map(({ date, time }) => {
+    const formattedDate = new Date(`${date}T00:00:00.000Z`).toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      year: "numeric"
+    });
+    return `${formattedDate} at ${time}`;
+  }).join("\n");
+}
+
+function getTurfPassTokenHash(token) {
+  if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) return null;
+  return crypto.createHash("sha256").update(token).digest("hex");
+}
+
+app.post("/api/turf-bookings/confirm", turfCheckoutLimiter, async (req, res) => {
+  const validated = validateTurfBooking(req.body);
+  if (validated.error) {
+    return res.status(400).json({ success: false, message: validated.error });
+  }
+  let whatsappConfigured;
+  try {
+    whatsappConfigured = isTurfBookingWhatsAppConfigured();
+  } catch (error) {
+    console.error("Turf booking WhatsApp configuration is invalid:", error.message);
+    return res.status(503).json({
+      success: false,
+      message: "Turf pass WhatsApp delivery is not configured correctly."
+    });
+  }
+  if (!isResendConfigured() || !whatsappConfigured) {
+    return res.status(503).json({
+      success: false,
+      message: "Turf pass delivery is not configured. Please contact the gym or try again later."
+    });
+  }
+
+  const booking = addTurfBookingFees(validated.booking);
+  const bookingId = `TF${crypto.randomBytes(15).toString("hex")}`;
+  const passToken = crypto.randomBytes(32).toString("hex");
+  const qrTokenHash = crypto.createHash("sha256").update(passToken).digest("hex");
+  const totalAmount = formatTurfAmount(booking.amountInPaise);
+  let passUrl;
+  let qrCode;
+  try {
+    passUrl = createTurfPassUrl(passToken);
+    qrCode = await QRCode.toBuffer(passUrl, {
+      type: "png",
+      errorCorrectionLevel: "H",
+      width: 360,
+      margin: 2
+    });
+  } catch (error) {
+    console.error("Unable to create turf entry pass:", error.message);
+    return res.status(503).json({
+      success: false,
+      message: "Unable to prepare a turf entry pass right now. Please try again."
+    });
+  }
+
+  let savedBooking;
+  try {
+    savedBooking = await TurfBooking.create({
+      ...booking,
+      bookingId,
+      gateway: "manual",
+      providerOrderId: bookingId,
+      paymentStatus: "not_required",
+      bookingStatus: "confirmed",
+      qrTokenHash,
+      emailDeliveryStatus: "pending",
+      whatsappDeliveryStatus: "pending"
+    });
+  } catch (error) {
+    console.error("Unable to save turf booking:", error.message);
+    return res.status(500).json({
+      success: false,
+      message: "Unable to confirm this booking right now. Please try again."
+    });
+  }
+
+  const slotDetails = formatTurfBookingSlots(booking.slots);
+  const emailText = [
+    `Hello ${booking.name},`,
+    "",
+    "Your Pro Fitness turf booking is confirmed.",
+    `Booking reference: ${bookingId}`,
+    `Booking type: ${booking.type}`,
+    ...(booking.eventName ? [`Event / group: ${booking.eventName}`] : []),
+    `Participants: ${booking.participants}`,
+    "Selected slots:",
+    slotDetails,
+    "",
+    `Slot subtotal: ${formatTurfAmount(booking.subtotalInPaise)}`,
+    `Platform charges (1.95%): ${formatTurfAmount(booking.platformFeeInPaise)}`,
+    `GST (18%): ${formatTurfAmount(booking.platformFeeGstInPaise)}`,
+    `Final amount: ${totalAmount}`,
+    "",
+    "The online payment gateway is not active yet; this confirmation did not collect payment.",
+    "Your entry QR pass is attached and is also available on WhatsApp.",
+    passUrl
+  ].join("\n");
+
+  const [emailResult, whatsappResult] = await Promise.allSettled([
+    sendEmail({
+      to: booking.email,
+      subject: `Your Pro Fitness turf entry pass (${bookingId})`,
+      text: emailText,
+      attachments: [{
+        filename: `pro-fitness-turf-pass-${bookingId}.png`,
+        content: qrCode.toString("base64"),
+        content_type: "image/png"
+      }]
+    }),
+    sendTurfBookingConfirmation(booking.phone, {
+      name: booking.name,
+      bookingId,
+      totalAmount
+    }, qrCode)
+  ]);
+  const emailDeliveryStatus = emailResult.status === "fulfilled" ? "sent" : "failed";
+  const whatsappDeliveryStatus = whatsappResult.status === "fulfilled" ? "sent" : "failed";
+  if (emailResult.status === "rejected") {
+    console.error(
+      "Turf booking QR email delivery failed:",
+      emailResult.reason instanceof Error ? emailResult.reason.message : String(emailResult.reason)
+    );
+  }
+  if (whatsappResult.status === "rejected") {
+    const deliveryError = whatsappResult.reason;
+    console.error("Turf booking QR WhatsApp delivery failed:", {
+      status: deliveryError instanceof Error ? deliveryError.status : undefined,
+      providerCode: deliveryError instanceof Error ? deliveryError.providerCode : undefined,
+      code: deliveryError instanceof Error ? deliveryError.code : undefined
+    });
+  }
+
+  let deliveryStatusSaved = true;
+  try {
+    savedBooking.emailDeliveryStatus = emailDeliveryStatus;
+    savedBooking.whatsappDeliveryStatus = whatsappDeliveryStatus;
+    await savedBooking.save();
+  } catch (error) {
+    deliveryStatusSaved = false;
+    console.error("Unable to save turf pass delivery status:", error.message);
+  }
+
+  const allDeliveriesSucceeded =
+    emailDeliveryStatus === "sent" && whatsappDeliveryStatus === "sent";
+  return res.status(201).json({
+    success: true,
+    bookingConfirmed: true,
+    bookingId,
+    subtotalInPaise: booking.subtotalInPaise,
+    platformFeeInPaise: booking.platformFeeInPaise,
+    platformFeeGstInPaise: booking.platformFeeGstInPaise,
+    amountInPaise: booking.amountInPaise,
+    qrCodeDataUrl: `data:image/png;base64,${qrCode.toString("base64")}`,
+    delivery: {
+      email: emailDeliveryStatus,
+      whatsapp: whatsappDeliveryStatus,
+      statusSaved: deliveryStatusSaved
+    },
+    message: allDeliveriesSucceeded
+      ? "Booking confirmed. Your QR entry pass was sent by email and WhatsApp."
+      : "Booking confirmed, but one or more pass messages could not be delivered. Keep the QR pass shown here and contact the gym if you did not receive it."
+  });
+});
+
+app.get("/api/turf-bookings/pass", turfPassLimiter, async (req, res) => {
+  const qrTokenHash = getTurfPassTokenHash(req.query.token);
+  if (!qrTokenHash) {
+    return res.status(400).json({ success: false, message: "A valid entry-pass QR is required." });
+  }
+  try {
+    const booking = await TurfBooking.findOne({ qrTokenHash })
+      .select("bookingId bookingStatus type eventName participants slots checkedInAt")
+      .lean();
+    if (!booking || booking.bookingStatus !== "confirmed") {
+      return res.status(404).json({ success: false, message: "This turf entry pass is invalid." });
+    }
+
+    const indiaNow = getIndiaDateParts();
+    const today = `${indiaNow.year}-${indiaNow.month}-${indiaNow.day}`;
+    const todaysSlots = booking.slots.filter((slot) => slot.date === today);
+    if (!todaysSlots.length) {
+      return res.status(200).json({
+        success: true,
+        valid: false,
+        status: "not_valid_today",
+        message: "This pass is not valid for entry today."
+      });
+    }
+    if (booking.checkedInAt) {
+      return res.status(200).json({
+        success: true,
+        valid: false,
+        status: "already_used",
+        message: "This entry pass has already been used."
+      });
+    }
+
+    return res.json({
+      success: true,
+      valid: true,
+      status: "valid",
+      booking: {
+        bookingId: booking.bookingId,
+        type: booking.type,
+        eventName: booking.eventName,
+        participants: booking.participants,
+        slots: todaysSlots
+      }
+    });
+  } catch (error) {
+    console.error("Turf entry pass validation failed:", error.message);
+    return res.status(503).json({
+      success: false,
+      message: "Unable to validate this entry pass right now."
+    });
+  }
+});
+
+app.post("/api/staff/turf-bookings/check-in", turfPassLimiter, async (req, res) => {
+  const qrTokenHash = getTurfPassTokenHash(req.body?.token);
+  if (!qrTokenHash) {
+    return res.status(400).json({ success: false, message: "A valid entry-pass QR is required." });
+  }
+
+  const indiaNow = getIndiaDateParts();
+  const today = `${indiaNow.year}-${indiaNow.month}-${indiaNow.day}`;
+  try {
+    const checkedInBooking = await TurfBooking.findOneAndUpdate(
+      {
+        qrTokenHash,
+        bookingStatus: "confirmed",
+        checkedInAt: null,
+        slots: { $elemMatch: { date: today } }
+      },
+      { $set: { checkedInAt: new Date() } },
+      { new: true }
+    ).select("bookingId");
+
+    if (checkedInBooking) {
+      return res.json({
+        success: true,
+        checkedIn: true,
+        bookingId: checkedInBooking.bookingId,
+        message: "Entry recorded."
+      });
+    }
+
+    const booking = await TurfBooking.findOne({ qrTokenHash })
+      .select("bookingId bookingStatus checkedInAt slots")
+      .lean();
+    if (!booking) {
+      return res.status(404).json({ success: false, message: "This turf entry pass is invalid." });
+    }
+    if (booking.checkedInAt) {
+      return res.status(409).json({ success: false, message: "This entry pass has already been used." });
+    }
+    if (booking.bookingStatus !== "confirmed" ||
+        !booking.slots.some((slot) => slot.date === today)) {
+      return res.status(409).json({ success: false, message: "This pass is not valid for entry today." });
+    }
+    return res.status(409).json({ success: false, message: "This pass could not be checked in. Please retry." });
+  } catch (error) {
+    console.error("Turf entry check-in failed:", error.message);
+    return res.status(503).json({
+      success: false,
+      message: "Unable to record entry right now."
+    });
+  }
+});
+
 app.post("/api/turf-bookings/checkout", turfCheckoutLimiter, async (req, res) => {
+  if (process.env.ONLINE_TURF_PAYMENTS_ENABLED !== "true") {
+    return res.status(410).json({
+      success: false,
+      message: "Online turf payments are temporarily disabled. Use the booking confirmation flow."
+    });
+  }
   const { gateway } = req.body || {};
   if (!["cashfree", "razorpay"].includes(gateway)) {
     return res.status(400).json({ success: false, message: "Choose Cashfree or Razorpay." });
@@ -1430,7 +1786,7 @@ app.post("/api/turf-bookings/checkout", turfCheckoutLimiter, async (req, res) =>
   if (validated.error) {
     return res.status(400).json({ success: false, message: validated.error });
   }
-  const { booking } = validated;
+  const booking = addTurfBookingFees(validated.booking);
   const bookingId = `TF${crypto.randomBytes(15).toString("hex")}`;
   const amountInRupees = booking.amountInPaise / 100;
 
@@ -1506,7 +1862,8 @@ app.post("/api/turf-bookings/checkout", turfCheckoutLimiter, async (req, res) =>
       bookingId,
       gateway,
       providerOrderId,
-      paymentStatus: "payment_pending"
+      paymentStatus: "payment_pending",
+      bookingStatus: "pending_payment"
     });
 
     return res.status(201).json({
@@ -1532,6 +1889,12 @@ app.post("/api/turf-bookings/checkout", turfCheckoutLimiter, async (req, res) =>
 });
 
 app.post("/api/turf-bookings/verify", turfCheckoutLimiter, async (req, res) => {
+  if (process.env.ONLINE_TURF_PAYMENTS_ENABLED !== "true") {
+    return res.status(410).json({
+      success: false,
+      message: "Online turf payments are temporarily disabled."
+    });
+  }
   const { bookingId, gateway } = req.body || {};
   if (typeof bookingId !== "string" || !/^TF[a-f0-9]{30}$/.test(bookingId) ||
       !["cashfree", "razorpay"].includes(gateway)) {
@@ -1630,6 +1993,7 @@ app.post("/api/turf-bookings/verify", turfCheckoutLimiter, async (req, res) => {
 
     if (paid) {
       booking.paymentStatus = "paid";
+      booking.bookingStatus = "confirmed";
       booking.paymentId = paymentId;
       await booking.save();
     } else if (booking.paymentStatus !== "payment_failed") {

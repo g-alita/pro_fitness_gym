@@ -46,6 +46,8 @@ try {
     "turf-booking-details.html",
     "turf-booking-details.js",
     "turf-booking-details.css",
+    "turf-pass.html",
+    "turf-pass.js",
     "_redirects",
     "_routes.json",
     "wrangler.toml",

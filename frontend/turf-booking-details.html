@@ -18,7 +18,7 @@
       <a href="gym.html" aria-label="Pro Fitness Gym home">
         <img src="photos/logo.png" alt="Pro Fitness Gym" style="width: auto; height: 50px; display: block;">
       </a>
-      <a class="details-back-link" href="turf-booking.html"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back to turf slots</a>
+      <a class="details-back-link" href="turf-booking.html#booking"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back to turf booking</a>
     </nav>
   </header>
 
@@ -26,62 +26,81 @@
     <section class="details-heading">
       <p class="eyebrow">PRO FITNESS TURF · HAZARIBAGH</p>
       <h1>Booking details</h1>
-      <p>Review your requested slots, add your contact details, and choose a secure payment gateway.</p>
+      <p>Review your slots and contact details, then confirm your booking to receive an entry QR pass.</p>
     </section>
 
     <div class="details-layout">
       <section class="details-card">
         <h2><i class="far fa-calendar-check" aria-hidden="true"></i> Your booking</h2>
         <p class="booking-type-label" id="booking-type-label"></p>
+        <a class="change-slots-link" href="turf-booking.html#booking">
+          <i class="fas fa-edit" aria-hidden="true"></i> Change selected slots
+        </a>
         <ul class="selected-slot-list" id="selected-slot-list"></ul>
         <p class="no-slots-message" id="no-slots-message" role="alert" hidden>
           Booking slots were not found. Return to the turf page and select your slots again.
         </p>
       </section>
 
-      <form class="details-card customer-form" id="customer-form">
+      <form class="details-card customer-form" id="customer-form" novalidate>
         <h2><i class="fas fa-user" aria-hidden="true"></i> Contact and event details</h2>
-        <label>
-          Your name
-          <input name="name" type="text" autocomplete="name" maxlength="120" required>
+        <label for="customer-name">
+          <span>Your name <span class="required-mark" aria-hidden="true">*</span></span>
+          <input id="customer-name" name="name" type="text" autocomplete="name" minlength="2" maxlength="120"
+            aria-describedby="name-error" required>
+          <span class="field-error" id="name-error" role="alert" hidden></span>
         </label>
-        <label>
-          Email address
-          <input name="email" type="email" autocomplete="email" maxlength="254" required>
+        <label for="customer-email">
+          <span>Email address <span class="required-mark" aria-hidden="true">*</span></span>
+          <input id="customer-email" name="email" type="email" autocomplete="email" maxlength="254"
+            aria-describedby="email-error" required>
+          <span class="field-error" id="email-error" role="alert" hidden></span>
         </label>
-        <label>
-          WhatsApp number
-          <input name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="16"
-            placeholder="+91 98765 43210" required>
-          <small>Enter a 10-digit Indian number, with or without +91.</small>
+        <label for="customer-phone">
+          <span>WhatsApp number <span class="required-mark" aria-hidden="true">*</span></span>
+          <input id="customer-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" minlength="10"
+            maxlength="13" pattern="(\+91)?[6-9][0-9]{9}" placeholder="9876543210"
+            aria-describedby="phone-help phone-error" required>
+          <small id="phone-help">Enter one 10-digit Indian number. Add +91 once if needed.</small>
+          <span class="field-error" id="phone-error" role="alert" hidden></span>
         </label>
-        <label>
-          <span id="event-name-label">Group / team name</span>
-          <input name="eventName" type="text" maxlength="100" required>
+        <label for="event-name">
+          <span><span id="event-name-label">Group / team name</span> <span class="optional-label">(optional)</span></span>
+          <input id="event-name" name="eventName" type="text" minlength="2" maxlength="100"
+            aria-describedby="event-name-error">
+          <span class="field-error" id="event-name-error" role="alert" hidden></span>
         </label>
-        <label>
-          Number of participants
-          <input name="participants" type="number" min="2" max="100" step="1" value="2" required>
+        <label for="participants">
+          <span>Number of participants <span class="required-mark" aria-hidden="true">*</span></span>
+          <input id="participants" name="participants" type="number" min="2" max="100" step="1" value="2"
+            aria-describedby="participants-error" required>
+          <span class="field-error" id="participants-error" role="alert" hidden></span>
         </label>
-        <label>
-          Notes for the team <span class="optional-label">(optional)</span>
-          <textarea name="notes" rows="3" maxlength="500" placeholder="Anything else we should know?"></textarea>
+        <label for="booking-notes">
+          <span>Notes <span class="optional-label">(optional)</span></span>
+          <textarea id="booking-notes" name="notes" rows="3" maxlength="500"
+            placeholder="Anything else we should know?"></textarea>
         </label>
+        <div class="consent-field">
+          <label class="whatsapp-consent" for="whatsapp-consent">
+            <input id="whatsapp-consent" name="whatsappConsent" type="checkbox" aria-describedby="consent-error" required>
+            <span>I agree to receive my booking confirmation and entry pass on WhatsApp.
+              <span class="required-mark" aria-hidden="true">*</span>
+            </span>
+          </label>
+          <span class="field-error" id="consent-error" role="alert" hidden></span>
+        </div>
 
         <div class="price-summary" aria-live="polite">
           <p><span>Slot subtotal</span><strong id="subtotal"></strong></p>
-          <p><span>Taxes / extra fees</span><strong>₹0.00</strong></p>
+          <p><span>Platform charges (1.95%)</span><strong id="platform-fee"></strong></p>
+          <p><span>GST (18%)</span><strong id="fee-gst"></strong></p>
           <p class="final-price"><span>Final price</span><strong id="final-price"></strong></p>
         </div>
-        <p class="availability-note">Your selected slots are a request and are subject to availability confirmation by the Pro Fitness team.</p>
+        <p class="availability-note">The online payment gateway is temporarily skipped. Confirming creates your booking and entry pass; no payment is collected online yet.</p>
 
-        <fieldset class="gateway-options">
-          <legend>Pay securely with</legend>
-          <label><input type="radio" name="gateway" value="cashfree" checked> Cashfree</label>
-          <label><input type="radio" name="gateway" value="razorpay"> Razorpay</label>
-        </fieldset>
         <button class="confirm-button" id="pay-button" type="submit">
-          <i class="fas fa-lock" aria-hidden="true"></i> Make payment
+          <i class="far fa-check-circle" aria-hidden="true"></i> Confirm booking
         </button>
         <p class="payment-message" id="payment-message" role="status" aria-live="polite"></p>
       </form>

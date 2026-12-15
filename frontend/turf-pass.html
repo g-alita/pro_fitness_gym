@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#071a3b">
+  <title>Turf entry pass | Pro Fitness Gym</title>
+  <link rel="stylesheet" href="gym.css">
+  <link rel="stylesheet" href="turf-booking.css">
+  <link rel="stylesheet" href="turf-booking-details.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="gym.html" aria-label="Pro Fitness Gym home">
+        <img src="photos/logo.png" alt="Pro Fitness Gym" style="width: auto; height: 50px; display: block;">
+      </a>
+      <a class="details-back-link" href="turf-booking.html#booking">
+        <i class="fas fa-arrow-left" aria-hidden="true"></i> Turf booking
+      </a>
+    </nav>
+  </header>
+
+  <main class="details-main">
+    <section class="details-heading">
+      <p class="eyebrow">PRO FITNESS TURF · HAZARIBAGH</p>
+      <h1>Turf entry pass</h1>
+      <p id="pass-message" role="status" aria-live="polite">Checking this entry pass…</p>
+    </section>
+
+    <section class="details-card pass-card" id="pass-card" hidden>
+      <h2 id="pass-status-heading"></h2>
+      <div id="pass-details"></div>
+      <button class="confirm-button" id="check-in-button" type="button" hidden>
+        <i class="fas fa-check" aria-hidden="true"></i> Record entry
+      </button>
+      <p class="payment-message" id="check-in-message" role="status" aria-live="polite"></p>
+      <a class="staff-signin-link" id="staff-signin-link" href="signin-staff.html" hidden>
+        Staff sign-in is required to record entry.
+      </a>
+    </section>
+  </main>
+
+  <footer class="site-footer">© 2026 Pro Fitness Gym. All rights reserved.</footer>
+  <script src="api-config.js"></script>
+  <script src="turf-pass.js"></script>
+</body>
+
+</html>

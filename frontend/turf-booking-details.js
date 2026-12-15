@@ -1,23 +1,86 @@
 const customerForm = document.getElementById("customer-form");
 const paymentMessage = document.getElementById("payment-message");
 const paymentResult = document.getElementById("payment-result");
-const payButton = document.getElementById("pay-button");
+const confirmButton = document.getElementById("pay-button");
 const slotList = document.getElementById("selected-slot-list");
 const noSlotsMessage = document.getElementById("no-slots-message");
 const bookingTypeLabel = document.getElementById("booking-type-label");
+const requiredFields = [...customerForm.querySelectorAll("[required]")];
+const optionalFields = [...customerForm.querySelectorAll('[name="eventName"]')];
 let storedBooking = null;
 try {
   storedBooking = sessionStorage.getItem("proFitnessTurfBooking");
 } catch (error) {
   console.error("Unable to read saved turf booking details:", error);
 }
+
 const indianCurrency = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
+  minimumFractionDigits: 2,
   maximumFractionDigits: 2
 });
 let bookingDraft = null;
-let totalAmount = 0;
+let subtotalInPaise = 0;
+
+function getFieldError(field) {
+  const value = field.type === "checkbox" ? field.checked : field.value.trim();
+  if (!value) {
+    if (field.name === "eventName") return "";
+    const emptyMessages = {
+      name: "Enter your name.",
+      email: "Enter your email address.",
+      phone: "Enter your WhatsApp number.",
+      whatsappConsent: "Consent is required to send your entry pass on WhatsApp.",
+      participants: "Enter the number of participants."
+    };
+    return emptyMessages[field.name] || "This field is required.";
+  }
+
+  if (field.name === "name" && (value.length < 2 || value.length > 120)) {
+    return "Enter a name between 2 and 120 characters.";
+  }
+  if (field.name === "email" &&
+      (value.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))) {
+    return "Enter a valid email address.";
+  }
+  if (field.name === "phone" && !/^(?:\+91)?[6-9]\d{9}$/.test(value)) {
+    return "Enter one valid 10-digit Indian number. +91 may be included once.";
+  }
+  if (field.name === "eventName" && (value.length < 2 || value.length > 100)) {
+    return "Enter a name between 2 and 100 characters.";
+  }
+  if (field.name === "participants") {
+    const count = Number(value);
+    const maximum = Number(field.max);
+    if (!Number.isInteger(count) || count < 2 || count > maximum) {
+      return `Enter a whole number between 2 and ${maximum}.`;
+    }
+  }
+  return "";
+}
+
+function validateField(field) {
+  const error = getFieldError(field);
+  const errorElement = document.getElementById(
+    field.name === "whatsappConsent" ? "consent-error" : `${field.name === "eventName" ? "event-name" : field.name}-error`
+  );
+  errorElement.textContent = error;
+  errorElement.hidden = !error;
+  if (error) {
+    field.setAttribute("aria-invalid", "true");
+    field.classList.add("is-invalid");
+  } else {
+    field.removeAttribute("aria-invalid");
+    field.classList.remove("is-invalid");
+  }
+  return !error;
+}
+
+requiredFields.concat(optionalFields).forEach((field) => {
+  field.addEventListener(field.type === "checkbox" ? "change" : "input", () => validateField(field));
+  field.addEventListener("blur", () => validateField(field));
+});
 
 function slotPrice(time) {
   const [timePart, meridiem] = time.split(" ");
@@ -66,40 +129,18 @@ function displayBookingDraft() {
     })} · ${time}`;
     const price = slotPrice(time);
     priceLabel.textContent = indianCurrency.format(price);
-    totalAmount += price;
+    subtotalInPaise += price * 100;
     listItem.append(dateLabel, priceLabel);
     slotList.appendChild(listItem);
   });
 
-  document.getElementById("subtotal").textContent = indianCurrency.format(totalAmount);
-  document.getElementById("final-price").textContent = indianCurrency.format(totalAmount);
-}
-
-function loadScript(src) {
-  return new Promise((resolve, reject) => {
-    const existingScript = document.querySelector(`script[src="${src}"]`);
-    if (existingScript) {
-      if (existingScript.dataset.loaded === "true") {
-        resolve();
-      } else {
-        existingScript.addEventListener("load", resolve, { once: true });
-        existingScript.addEventListener("error", reject, { once: true });
-      }
-      return;
-    }
-
-    const script = document.createElement("script");
-    script.src = src;
-    script.async = true;
-    script.addEventListener("load", () => {
-      script.dataset.loaded = "true";
-      resolve();
-    }, { once: true });
-    script.addEventListener("error", () => reject(new Error("Payment gateway could not be loaded. Please try again.")), {
-      once: true
-    });
-    document.head.appendChild(script);
-  });
+  const platformFeeInPaise = Math.round(subtotalInPaise * 195 / 10000);
+  const platformFeeGstInPaise = Math.round(platformFeeInPaise * 18 / 100);
+  document.getElementById("subtotal").textContent = indianCurrency.format(subtotalInPaise / 100);
+  document.getElementById("platform-fee").textContent = indianCurrency.format(platformFeeInPaise / 100);
+  document.getElementById("fee-gst").textContent = indianCurrency.format(platformFeeGstInPaise / 100);
+  document.getElementById("final-price").textContent =
+    indianCurrency.format((subtotalInPaise + platformFeeInPaise + platformFeeGstInPaise) / 100);
 }
 
 async function postApi(path, body) {
@@ -110,40 +151,54 @@ async function postApi(path, body) {
   });
   const result = await response.json();
   if (!response.ok || result.success === false) {
-    throw new Error(result.message || "Unable to process payment. Please try again.");
+    throw new Error(result.message || "Unable to confirm the booking. Please try again.");
   }
   return result;
 }
 
-function showPaymentResult(message, success, bookingId) {
+function showBookingResult(result) {
   paymentResult.replaceChildren();
   const heading = document.createElement("h2");
-  heading.textContent = success ? "Payment received" : "Payment update";
-  const detail = document.createElement("p");
-  detail.textContent = message;
+  heading.textContent = "Booking confirmed";
+  const message = document.createElement("p");
+  message.textContent = result.message;
   const reference = document.createElement("p");
-  reference.textContent = `Booking reference: ${bookingId}`;
-  paymentResult.append(heading, detail, reference);
-  paymentResult.hidden = false;
-}
+  reference.textContent = `Booking reference: ${result.bookingId}`;
+  const billing = document.createElement("div");
+  billing.className = "price-summary";
+  [
+    ["Slot subtotal", result.subtotalInPaise],
+    ["Platform charges (1.95%)", result.platformFeeInPaise],
+    ["GST (18%)", result.platformFeeGstInPaise],
+    ["Final price", result.amountInPaise]
+  ].forEach(([label, amount]) => {
+    const row = document.createElement("p");
+    const rowLabel = document.createElement("span");
+    const rowAmount = document.createElement("strong");
+    rowLabel.textContent = label;
+    rowAmount.textContent = indianCurrency.format(amount / 100);
+    row.append(rowLabel, rowAmount);
+    billing.appendChild(row);
+  });
+  const qrImage = document.createElement("img");
+  qrImage.className = "entry-pass-image";
+  qrImage.alt = `QR entry pass for booking ${result.bookingId}`;
+  qrImage.src = result.qrCodeDataUrl;
+  const downloadLink = document.createElement("a");
+  downloadLink.className = "entry-pass-download";
+  downloadLink.href = result.qrCodeDataUrl;
+  downloadLink.download = `pro-fitness-turf-pass-${result.bookingId}.png`;
+  downloadLink.innerHTML = '<i class="fas fa-download" aria-hidden="true"></i> Download entry pass';
+  paymentResult.append(heading, message, reference, billing, qrImage, downloadLink);
 
-async function verifyCashfreePayment(bookingId) {
-  paymentMessage.textContent = "Checking payment status securely…";
-  try {
-    const result = await postApi("/api/turf-bookings/verify", {
-      bookingId,
-      gateway: "cashfree"
-    });
-    showPaymentResult(
-      result.paid
-        ? "Your payment is confirmed. The Pro Fitness team will contact you on WhatsApp to confirm slot availability."
-        : "Payment has not been confirmed yet. If your account was charged, please contact the gym with your booking reference.",
-      result.paid,
-      bookingId
-    );
-  } catch (error) {
-    paymentMessage.textContent = error.message;
+  if (result.delivery?.email !== "sent" || result.delivery?.whatsapp !== "sent" ||
+      result.delivery?.statusSaved === false) {
+    const deliveryMessage = document.createElement("p");
+    deliveryMessage.textContent =
+      `Pass delivery status — email: ${result.delivery?.email || "unknown"}, WhatsApp: ${result.delivery?.whatsapp || "unknown"}. Keep the downloaded QR pass and contact the gym if a message is missing.`;
+    paymentResult.appendChild(deliveryMessage);
   }
+  paymentResult.hidden = false;
 }
 
 function getCustomerDetails() {
@@ -153,107 +208,45 @@ function getCustomerDetails() {
     email: String(formData.get("email") || "").trim(),
     phone: String(formData.get("phone") || "").trim(),
     eventName: String(formData.get("eventName") || "").trim(),
+    whatsappConsent: formData.get("whatsappConsent") === "on",
     participants: Number(formData.get("participants")),
     notes: String(formData.get("notes") || "").trim()
   };
 }
 
-async function startCashfreeCheckout(order) {
-  await loadScript("https://sdk.cashfree.com/js/v3/cashfree.js");
-  if (!window.Cashfree) throw new Error("Cashfree checkout is unavailable. Please try again.");
-  const cashfree = window.Cashfree({ mode: order.environment });
-  await cashfree.checkout({
-    paymentSessionId: order.paymentSessionId,
-    redirectTarget: "_self"
-  });
-}
-
-async function startRazorpayCheckout(order, details) {
-  await loadScript("https://checkout.razorpay.com/v1/checkout.js");
-  if (!window.Razorpay) throw new Error("Razorpay checkout is unavailable. Please try again.");
-  const checkout = new window.Razorpay({
-    key: order.keyId,
-    amount: order.amountInPaise,
-    currency: "INR",
-    name: "Pro Fitness Gym",
-    description: `${bookingDraft.type} turf booking`,
-    order_id: order.providerOrderId,
-    prefill: {
-      name: details.name,
-      email: details.email,
-      contact: details.phone
-    },
-    notes: { booking_reference: order.bookingId },
-    handler: async (payment) => {
-      paymentMessage.textContent = "Verifying your payment securely…";
-      try {
-        const result = await postApi("/api/turf-bookings/verify", {
-          bookingId: order.bookingId,
-          gateway: "razorpay",
-          razorpayOrderId: payment.razorpay_order_id,
-          razorpayPaymentId: payment.razorpay_payment_id,
-          razorpaySignature: payment.razorpay_signature
-        });
-        showPaymentResult(
-          result.paid
-            ? "Your payment is confirmed. The Pro Fitness team will contact you on WhatsApp to confirm slot availability."
-            : "Your payment has not been captured yet. If your account was charged, please contact the gym with your booking reference.",
-          result.paid,
-          order.bookingId
-        );
-        paymentMessage.textContent = "";
-      } catch (error) {
-        paymentMessage.textContent = error.message;
-      } finally {
-        payButton.disabled = false;
-      }
-    },
-    modal: {
-      ondismiss: () => {
-        payButton.disabled = false;
-        paymentMessage.textContent = "Payment was not completed. You can try again.";
-      }
-    },
-    theme: { color: "#0876f9" }
-  });
-  checkout.open();
-}
-
 customerForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   paymentMessage.textContent = "";
-  if (!bookingDraft || !customerForm.reportValidity()) return;
+  if (!bookingDraft) return;
+  const invalidFields = requiredFields.concat(optionalFields).filter((field) => !validateField(field));
+  if (invalidFields.length) {
+    paymentMessage.textContent = "Please correct the highlighted fields.";
+    invalidFields[0].focus();
+    return;
+  }
 
-  const details = getCustomerDetails();
-  const gateway = customerForm.querySelector('input[name="gateway"]:checked').value;
-  payButton.disabled = true;
-  payButton.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Preparing secure checkout…';
+  confirmButton.disabled = true;
+  confirmButton.innerHTML = '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Confirming booking…';
   try {
-    const order = await postApi("/api/turf-bookings/checkout", {
-      gateway,
+    const result = await postApi(window.PRO_FITNESS_API_ROUTES.turfConfirm, {
       type: bookingDraft.type,
       slots: bookingDraft.slots,
-      ...details
+      ...getCustomerDetails()
     });
-    if (gateway === "cashfree") {
-      await startCashfreeCheckout(order);
-    } else {
-      await startRazorpayCheckout(order, details);
-      payButton.innerHTML = '<i class="fas fa-lock" aria-hidden="true"></i> Make payment';
+    customerForm.hidden = true;
+    document.querySelector(".details-layout").hidden = true;
+    showBookingResult(result);
+    try {
+      sessionStorage.removeItem("proFitnessTurfBooking");
+    } catch (error) {
+      console.error("Unable to clear saved turf booking details:", error);
     }
   } catch (error) {
     paymentMessage.textContent = error.message;
-    payButton.disabled = false;
-    payButton.innerHTML = '<i class="fas fa-lock" aria-hidden="true"></i> Make payment';
+    confirmButton.disabled = false;
+    confirmButton.innerHTML = '<i class="far fa-check-circle" aria-hidden="true"></i> Confirm booking';
   }
 });
 
 bookingDraft = parseBookingDraft(storedBooking);
 displayBookingDraft();
-
-const returnUrl = new URL(window.location.href);
-const returnedBookingId = returnUrl.searchParams.get("booking_id");
-if (returnedBookingId && returnUrl.searchParams.get("gateway") === "cashfree") {
-  document.querySelector(".details-layout").hidden = true;
-  verifyCashfreePayment(returnedBookingId);
-}

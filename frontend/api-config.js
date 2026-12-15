@@ -7,8 +7,8 @@ window.PRO_FITNESS_API_ROUTES = Object.freeze({
   register: "/api/register",
   memberships: "/api/memberships",
   turfSlots: "/api/turf/slots",
-  turfCheckout: "/api/turf-bookings/checkout",
-  turfPaymentVerify: "/api/turf-bookings/verify",
+  turfConfirm: "/api/turf-bookings/confirm",
+  turfPass: "/api/turf-bookings/pass",
   auth: Object.freeze({
     logout: "/api/auth/logout",
     email: Object.freeze({
@@ -25,6 +25,7 @@ window.PRO_FITNESS_API_ROUTES = Object.freeze({
     googleLogin: (role) => `/api/auth/google/${encodeURIComponent(role)}`
   }),
   staffSession: "/api/staff/session",
+  staffTurfCheckIn: "/api/staff/turf-bookings/check-in",
   adminSession: "/api/admin/session",
   adminStaff: "/api/admin/staff",
   adminDatasets: "/api/admin/datasets",

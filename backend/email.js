@@ -18,7 +18,7 @@ function getContactEmail() {
   return isValidEmail(email) ? email : null;
 }
 
-async function sendEmail({ to, subject, text }) {
+async function sendEmail({ to, subject, text, attachments = [] }) {
   if (!isResendConfigured()) {
     throw new Error("Resend email is not configured. Set RESEND_API_KEY and EMAIL_FROM.");
   }
@@ -33,8 +33,10 @@ async function sendEmail({ to, subject, text }) {
       from: process.env.EMAIL_FROM,
       to: [to],
       subject,
-      text
-    })
+      text,
+      ...(attachments.length ? { attachments } : {})
+    }),
+    signal: AbortSignal.timeout(15000)
   });
   const responseText = await response.text();
   let result;

@@ -24,6 +24,74 @@ let activeView = 0;
 let displayedMonth = new Date(today.getFullYear(), today.getMonth(), 1);
 let selectedDate = new Date(today);
 const selectedSlots = new Map();
+const bookingStorageKey = "proFitnessTurfBooking";
+
+function restoreBookingDraft() {
+  try {
+    const savedBooking = JSON.parse(sessionStorage.getItem(bookingStorageKey) || "null");
+    if (!savedBooking || !["Group", "Tournament"].includes(savedBooking.type) ||
+        !Array.isArray(savedBooking.slots)) return;
+    const bookingTypeInput = bookingForm.querySelector(
+      `input[name="bookingType"][value="${savedBooking.type}"]`
+    );
+    if (!bookingTypeInput) return;
+    bookingTypeInput.checked = true;
+    document.querySelectorAll(".type-option").forEach((option) => {
+      option.classList.toggle("is-selected", option.querySelector("input").checked);
+    });
+    let firstSelectedDate = null;
+    savedBooking.slots.forEach((slot) => {
+      if (!slot || typeof slot.date !== "string" ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(slot.date) ||
+          !timeSlots.includes(slot.time)) return;
+      const daySlots = selectedSlots.get(slot.date) || new Set();
+      daySlots.add(slot.time);
+      selectedSlots.set(slot.date, daySlots);
+      if (!firstSelectedDate || slot.date < firstSelectedDate) firstSelectedDate = slot.date;
+    });
+    if (firstSelectedDate) {
+      selectedDate = new Date(`${firstSelectedDate}T00:00:00`);
+      displayedMonth = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+    }
+  } catch (error) {
+    console.error("Unable to restore the saved turf booking:", error);
+  }
+}
+
+function saveBookingDraft() {
+  const selectedType = bookingForm.querySelector('input[name="bookingType"]:checked').value;
+  if (selectedType === "Individual") {
+    try {
+      sessionStorage.removeItem(bookingStorageKey);
+    } catch (error) {
+      console.error("Unable to clear the saved turf booking:", error);
+    }
+    return true;
+  }
+
+  const slots = [...selectedSlots.entries()]
+    .flatMap(([date, times]) => [...times].map((time) => ({ date, time })));
+  if (!slots.length) {
+    try {
+      sessionStorage.removeItem(bookingStorageKey);
+      return true;
+    } catch (error) {
+      console.error("Unable to clear the saved turf booking:", error);
+      bookingMessage.textContent = "Unable to update saved slots. Please enable browser storage and try again.";
+      return false;
+    }
+  }
+  try {
+    sessionStorage.setItem(bookingStorageKey, JSON.stringify({ type: selectedType, slots }));
+    return true;
+  } catch (error) {
+    console.error("Unable to save the turf booking:", error);
+    bookingMessage.textContent = "Unable to save your slot changes. Please enable browser storage and try again.";
+    return false;
+  }
+}
+
+restoreBookingDraft();
 
 function showTurfView(index) {
   activeView = index;
@@ -81,6 +149,7 @@ document.querySelectorAll('input[name="bookingType"]').forEach((input) => {
     document.querySelectorAll(".type-option").forEach((option) => {
       option.classList.toggle("is-selected", option.querySelector("input").checked);
     });
+    saveBookingDraft();
   });
 });
 
@@ -205,6 +274,7 @@ function renderTimeSlots() {
         const selected = selectedSlots.get(dateKey)?.has(time) || false;
         button.classList.toggle("is-selected", selected);
         button.setAttribute("aria-pressed", String(selected));
+        saveBookingDraft();
       });
       cell.appendChild(button);
       row.appendChild(cell);
@@ -259,16 +329,7 @@ bookingForm.addEventListener("submit", (event) => {
       bookingMessage.textContent = "Group and tournament checkout supports up to 100 selected slots per booking.";
       return;
     }
-    try {
-      sessionStorage.setItem("proFitnessTurfBooking", JSON.stringify({
-        type: selectedType,
-        slots
-      }));
-    } catch (error) {
-      console.error("Unable to save turf booking details:", error);
-      bookingMessage.textContent = "Unable to continue to booking details. Please enable browser storage and try again.";
-      return;
-    }
+    if (!saveBookingDraft()) return;
     window.location.href = "turf-booking-details.html";
     return;
   }
