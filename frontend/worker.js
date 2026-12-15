@@ -3,7 +3,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
-    // Forward API requests to AWS Lambda
+    // Send API requests to AWS Lambda
     if (url.pathname.startsWith("/api/")) {
       if (!env.BACKEND_API_URL) {
         return Response.json(
@@ -34,7 +34,7 @@ export default {
       }
     }
 
-    // Serve website files
+    // Serve your website files
     return env.ASSETS.fetch(request);
   }
 };
