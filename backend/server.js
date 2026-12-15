@@ -43,6 +43,13 @@ const contactSubmissionLimiter = rateLimit({
   legacyHeaders: false,
   message: { success: false, message: "Too many contact submissions. Please try again later." }
 });
+const turfCheckoutLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: "Too many payment attempts. Please try again later." }
+});
 const faqSearchLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 30,
@@ -66,7 +73,8 @@ const ADMIN_DATASET_LABELS = {
   "members sheet 2": "Members Sheet 2",
   "members sheet 3": "Members Sheet 3",
   evening: "Evening",
-  morning: "Morning"
+  morning: "Morning",
+  turf_bookings: "Turf Bookings"
 };
 
 async function getAdminDatasetCollections() {
@@ -593,6 +601,29 @@ app.post(
   adminEmailOtpVerifyLimiter,
   createEmailOtpVerifyHandler("staff")
 );
+
+app.post("/api/login", (req, res, next) => {
+  const body = req.body || {};
+  if (body.code !== undefined && typeof body.code !== "string") {
+    return res.status(400).json({
+      success: false,
+      message: "Enter the six-digit email sign-in code as text."
+    });
+  }
+  const hasCode = body.code !== undefined;
+  const limiter = hasCode ? userEmailOtpVerifyLimiter : userEmailOtpRequestLimiter;
+  const handler = hasCode
+    ? createEmailOtpVerifyHandler("user")
+    : createEmailOtpRequestHandler("user");
+  return limiter(req, res, () => handler(req, res, next));
+});
+
+app.post("/api/register", (req, res) => {
+  res.status(410).json({
+    success: false,
+    message: "Public registration is not available. User access is managed by the gym; use email or WhatsApp OTP sign-in."
+  });
+});
 
 async function getPhoneOtpCollection() {
   const collection = getGymDatabase().collection(PHONE_LOGIN_OTP_COLLECTION_NAME);
@@ -1129,6 +1160,33 @@ const passwordResetTokenSchema = new mongoose.Schema({
 passwordResetTokenSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 const PasswordResetToken = mongoose.model("PasswordResetToken", passwordResetTokenSchema);
 
+const turfBookingSchema = new mongoose.Schema({
+  bookingId: { type: String, required: true, unique: true },
+  gateway: { type: String, required: true, enum: ["cashfree", "razorpay"] },
+  providerOrderId: { type: String, required: true, unique: true },
+  paymentStatus: {
+    type: String,
+    required: true,
+    enum: ["payment_pending", "paid", "payment_failed"],
+    default: "payment_pending"
+  },
+  type: { type: String, required: true, enum: ["Group", "Tournament"] },
+  name: { type: String, required: true, maxlength: 120 },
+  email: { type: String, required: true, lowercase: true, maxlength: 254 },
+  phone: { type: String, required: true, match: /^\+91[6-9]\d{9}$/ },
+  eventName: { type: String, required: true, maxlength: 100 },
+  participants: { type: Number, required: true, min: 2, max: 100 },
+  notes: { type: String, maxlength: 500, default: "" },
+  slots: [{
+    date: { type: String, required: true },
+    time: { type: String, required: true },
+    price: { type: Number, required: true }
+  }],
+  amountInPaise: { type: Number, required: true, min: 1 },
+  paymentId: { type: String, default: "" }
+}, { timestamps: true, collection: "turf_bookings" });
+const TurfBooking = gymDatabaseConnection.model("TurfBooking", turfBookingSchema);
+
 // ===== Static File Serving =====
 if (hasFrontend) {
   app.use(express.static(FRONTEND_DIR));
@@ -1173,6 +1231,424 @@ if (hasFrontend) {
     res.sendFile(path.join(FRONTEND_DIR, "staff.html"))
   );
 }
+
+const TURF_SLOT_PRICES = Object.freeze({
+  "6:00 AM": 900,
+  "7:00 AM": 900,
+  "8:00 AM": 900,
+  "4:00 PM": 900,
+  "5:00 PM": 1200,
+  "6:00 PM": 1200,
+  "7:00 PM": 1200,
+  "8:00 PM": 1200
+});
+const TURF_BOOKING_TIMES = new Set(Object.keys(TURF_SLOT_PRICES));
+const MEMBERSHIP_PLAN_CATALOG = Object.freeze([
+  { id: "daily", name: "Daily Pass", durationDays: 1, priceInRupees: 100 },
+  { id: "monthly", name: "Monthly", durationMonths: 1, priceInRupees: 2000 },
+  { id: "three-months", name: "3 Months", durationMonths: 3, priceInRupees: 4000 },
+  { id: "six-months", name: "6 Months", durationMonths: 6, priceInRupees: 7000 },
+  { id: "annual", name: "Annual", durationMonths: 12, priceInRupees: 10000 }
+].map((plan) => Object.freeze(plan)));
+
+function getIndiaDateParts(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(date);
+  return Object.fromEntries(parts
+    .filter((part) => part.type !== "literal")
+    .map(({ type, value }) => [type, value]));
+}
+
+function getTurfSlotPrice(time) {
+  return TURF_SLOT_PRICES[time];
+}
+
+app.get("/api/memberships", (req, res) => {
+  res.json({
+    success: true,
+    branch: "Matwari",
+    currency: "INR",
+    plans: MEMBERSHIP_PLAN_CATALOG
+  });
+});
+
+app.get("/api/turf/slots", (req, res) => {
+  const date = req.query.date;
+  if (date !== undefined) {
+    if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return res.status(400).json({
+        success: false,
+        message: "Use a turf slot date in YYYY-MM-DD format."
+      });
+    }
+    const parsedDate = new Date(`${date}T00:00:00.000Z`);
+    if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) {
+      return res.status(400).json({
+        success: false,
+        message: "The requested turf slot date is invalid."
+      });
+    }
+  }
+
+  return res.json({
+    success: true,
+    date: date || null,
+    timezone: "Asia/Kolkata",
+    availability: "confirmation_required",
+    slots: Object.entries(TURF_SLOT_PRICES).map(([time, priceInRupees]) => ({
+      time,
+      priceInRupees
+    }))
+  });
+});
+
+function validateTurfBooking(body) {
+  if (!body || !["Group", "Tournament"].includes(body.type) ||
+      !Array.isArray(body.slots) || !body.slots.length || body.slots.length > 100) {
+    return { error: "Select a valid group or tournament booking and at least one slot." };
+  }
+  const name = typeof body.name === "string" ? body.name.trim() : "";
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const phone = normalizeIndianMobile(body.phone);
+  const eventName = typeof body.eventName === "string" ? body.eventName.trim() : "";
+  if (body.notes !== undefined && typeof body.notes !== "string") {
+    return { error: "Booking notes must be text." };
+  }
+  const notes = typeof body.notes === "string" ? body.notes.trim() : "";
+  const participants = body.participants;
+  const maxParticipants = body.type === "Group" ? 30 : 100;
+  if (name.length < 2 || name.length > 120 || !isValidEmail(email) ||
+      email.length > 254 || !phone || eventName.length < 2 || eventName.length > 100 ||
+      !Number.isInteger(participants) || participants < 2 || participants > maxParticipants ||
+      notes.length > 500) {
+    return { error: "Check your name, email, WhatsApp number, event details, and participant count." };
+  }
+
+  const indiaNow = getIndiaDateParts();
+  const todayKey = `${indiaNow.year}-${indiaNow.month}-${indiaNow.day}`;
+  const nowMinutes = Number(indiaNow.hour) * 60 + Number(indiaNow.minute);
+  const slotKeys = new Set();
+  const slots = [];
+  for (const slot of body.slots) {
+    if (!slot || typeof slot.date !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(slot.date) ||
+        !TURF_BOOKING_TIMES.has(slot.time)) {
+      return { error: "One or more selected turf slots are invalid. Please select them again." };
+    }
+    const parsedDate = new Date(`${slot.date}T00:00:00.000Z`);
+    if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== slot.date) {
+      return { error: "One or more selected dates are invalid." };
+    }
+    const slotKey = `${slot.date}:${slot.time}`;
+    if (slotKeys.has(slotKey)) {
+      return { error: "A turf slot cannot be selected more than once." };
+    }
+    slotKeys.add(slotKey);
+    if (slot.date < todayKey) {
+      return { error: "Past turf slots cannot be booked." };
+    }
+    if (slot.date === todayKey) {
+      const [timePart, meridiem] = slot.time.split(" ");
+      const [hourPart, minutePart] = timePart.split(":").map(Number);
+      const hour = hourPart % 12 + (meridiem === "PM" ? 12 : 0);
+      if (hour * 60 + minutePart <= nowMinutes) {
+        return { error: "One or more selected slots have already passed." };
+      }
+    }
+    slots.push({ date: slot.date, time: slot.time, price: getTurfSlotPrice(slot.time) });
+  }
+
+  return {
+    booking: {
+      type: body.type,
+      name,
+      email,
+      phone,
+      eventName,
+      participants,
+      notes,
+      slots,
+      amountInPaise: slots.reduce((total, slot) => total + slot.price * 100, 0)
+    }
+  };
+}
+
+function isCashfreeConfigured() {
+  const environment = process.env.CASHFREE_ENV || "sandbox";
+  return Boolean(
+    process.env.CASHFREE_APP_ID &&
+    process.env.CASHFREE_SECRET_KEY &&
+    ["sandbox", "production"].includes(environment)
+  );
+}
+
+function isRazorpayConfigured() {
+  return Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+}
+
+function cashfreeApiBaseUrl() {
+  return process.env.CASHFREE_ENV === "production"
+    ? "https://api.cashfree.com/pg"
+    : "https://sandbox.cashfree.com/pg";
+}
+
+function createTurfReturnUrl(bookingId, gateway) {
+  const baseUrl = process.env.APP_BASE_URL;
+  if (!baseUrl) throw new Error("APP_BASE_URL is not configured.");
+  const configuredBaseUrl = new URL(baseUrl);
+  if (!["http:", "https:"].includes(configuredBaseUrl.protocol) ||
+      configuredBaseUrl.username || configuredBaseUrl.password) {
+    throw new Error("APP_BASE_URL must be an HTTP(S) URL without credentials.");
+  }
+  const returnUrl = new URL("/turf-booking-details.html", configuredBaseUrl);
+  returnUrl.searchParams.set("booking_id", bookingId);
+  returnUrl.searchParams.set("gateway", gateway);
+  return returnUrl.toString();
+}
+
+app.post("/api/turf-bookings/checkout", turfCheckoutLimiter, async (req, res) => {
+  const { gateway } = req.body || {};
+  if (!["cashfree", "razorpay"].includes(gateway)) {
+    return res.status(400).json({ success: false, message: "Choose Cashfree or Razorpay." });
+  }
+  if ((gateway === "cashfree" && !isCashfreeConfigured()) ||
+      (gateway === "razorpay" && !isRazorpayConfigured())) {
+    return res.status(503).json({
+      success: false,
+      message: `${gateway === "cashfree" ? "Cashfree" : "Razorpay"} is not configured yet. Please choose another payment method or contact the gym.`
+    });
+  }
+
+  const validated = validateTurfBooking(req.body);
+  if (validated.error) {
+    return res.status(400).json({ success: false, message: validated.error });
+  }
+  const { booking } = validated;
+  const bookingId = `TF${crypto.randomBytes(15).toString("hex")}`;
+  const amountInRupees = booking.amountInPaise / 100;
+
+  try {
+    let providerOrderId;
+    let paymentSessionId;
+    if (gateway === "cashfree") {
+      const response = await fetch(`${cashfreeApiBaseUrl()}/orders`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-api-version": "2023-08-01",
+          "x-client-id": process.env.CASHFREE_APP_ID,
+          "x-client-secret": process.env.CASHFREE_SECRET_KEY,
+          "x-idempotency-key": crypto.randomUUID(),
+          "x-request-id": crypto.randomUUID()
+        },
+        signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({
+          order_id: bookingId,
+          order_amount: amountInRupees,
+          order_currency: "INR",
+          customer_details: {
+            customer_id: bookingId,
+            customer_name: booking.name,
+            customer_email: booking.email,
+            customer_phone: booking.phone.slice(3)
+          },
+          order_meta: { return_url: createTurfReturnUrl(bookingId, gateway) }
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || typeof result.payment_session_id !== "string") {
+        console.error("Cashfree order creation failed:", { status: response.status });
+        return res.status(502).json({
+          success: false,
+          message: "Cashfree could not start checkout. Please try again or choose another gateway."
+        });
+      }
+      providerOrderId = result.order_id || bookingId;
+      paymentSessionId = result.payment_session_id;
+    } else {
+      const authorization = Buffer.from(
+        `${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`
+      ).toString("base64");
+      const response = await fetch("https://api.razorpay.com/v1/orders", {
+        method: "POST",
+        headers: {
+          authorization: `Basic ${authorization}`,
+          "content-type": "application/json"
+        },
+        signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({
+          amount: booking.amountInPaise,
+          currency: "INR",
+          receipt: bookingId,
+          notes: { booking_reference: bookingId, booking_type: booking.type }
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || typeof result.id !== "string") {
+        console.error("Razorpay order creation failed:", { status: response.status });
+        return res.status(502).json({
+          success: false,
+          message: "Razorpay could not start checkout. Please try again or choose another gateway."
+        });
+      }
+      providerOrderId = result.id;
+    }
+
+    await TurfBooking.create({
+      ...booking,
+      bookingId,
+      gateway,
+      providerOrderId,
+      paymentStatus: "payment_pending"
+    });
+
+    return res.status(201).json({
+      success: true,
+      bookingId,
+      gateway,
+      providerOrderId,
+      amountInPaise: booking.amountInPaise,
+      ...(gateway === "cashfree"
+        ? {
+            paymentSessionId,
+            environment: process.env.CASHFREE_ENV === "production" ? "production" : "sandbox"
+          }
+        : { keyId: process.env.RAZORPAY_KEY_ID })
+    });
+  } catch (error) {
+    console.error("Turf checkout order creation failed:", error.message);
+    return res.status(502).json({
+      success: false,
+      message: "Unable to prepare secure checkout right now. Please try again."
+    });
+  }
+});
+
+app.post("/api/turf-bookings/verify", turfCheckoutLimiter, async (req, res) => {
+  const { bookingId, gateway } = req.body || {};
+  if (typeof bookingId !== "string" || !/^TF[a-f0-9]{30}$/.test(bookingId) ||
+      !["cashfree", "razorpay"].includes(gateway)) {
+    return res.status(400).json({ success: false, message: "A valid booking payment reference is required." });
+  }
+
+  try {
+    const booking = await TurfBooking.findOne({ bookingId, gateway });
+    if (!booking) {
+      return res.status(404).json({ success: false, message: "Booking payment reference was not found." });
+    }
+    if (booking.paymentStatus === "paid") {
+      return res.json({ success: true, paid: true, status: "paid", bookingId });
+    }
+
+    let paid = false;
+    let paymentId = "";
+    if (gateway === "cashfree") {
+      if (!isCashfreeConfigured()) {
+        return res.status(503).json({ success: false, message: "Cashfree payment verification is not configured." });
+      }
+      const response = await fetch(
+        `${cashfreeApiBaseUrl()}/orders/${encodeURIComponent(booking.providerOrderId)}`,
+        {
+          headers: {
+            "x-api-version": "2023-08-01",
+            "x-client-id": process.env.CASHFREE_APP_ID,
+            "x-client-secret": process.env.CASHFREE_SECRET_KEY
+          },
+          signal: AbortSignal.timeout(15000)
+        }
+      );
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        console.error("Cashfree payment verification failed:", { status: response.status });
+        return res.status(502).json({ success: false, message: "Unable to verify Cashfree payment right now." });
+      }
+      if (result.order_status === "PAID" &&
+          (result.order_currency !== "INR" ||
+           Math.round(Number(result.order_amount) * 100) !== booking.amountInPaise)) {
+        console.error("Cashfree paid order does not match stored turf booking:", booking.bookingId);
+        return res.status(409).json({
+          success: false,
+          message: "Cashfree payment details do not match this booking. Please contact the gym."
+        });
+      }
+      paid = result.order_status === "PAID";
+    } else {
+      const {
+        razorpayOrderId,
+        razorpayPaymentId,
+        razorpaySignature
+      } = req.body || {};
+      if (!isRazorpayConfigured()) {
+        return res.status(503).json({ success: false, message: "Razorpay payment verification is not configured." });
+      }
+      if (razorpayOrderId !== booking.providerOrderId ||
+          typeof razorpayPaymentId !== "string" || !/^pay_[A-Za-z0-9]+$/.test(razorpayPaymentId) ||
+          typeof razorpaySignature !== "string" || !/^[a-f0-9]{64}$/i.test(razorpaySignature)) {
+        return res.status(400).json({ success: false, message: "Razorpay payment details are invalid." });
+      }
+      const expectedSignature = crypto.createHmac("sha256", process.env.RAZORPAY_KEY_SECRET)
+        .update(`${booking.providerOrderId}|${razorpayPaymentId}`)
+        .digest("hex");
+      const receivedSignatureBytes = Buffer.from(razorpaySignature, "hex");
+      const expectedSignatureBytes = Buffer.from(expectedSignature, "hex");
+      if (receivedSignatureBytes.length !== expectedSignatureBytes.length ||
+          !crypto.timingSafeEqual(receivedSignatureBytes, expectedSignatureBytes)) {
+        return res.status(400).json({ success: false, message: "Razorpay payment signature could not be verified." });
+      }
+
+      const authorization = Buffer.from(
+        `${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`
+      ).toString("base64");
+      const response = await fetch(
+        `https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpayPaymentId)}`,
+        {
+          headers: { authorization: `Basic ${authorization}` },
+          signal: AbortSignal.timeout(15000)
+        }
+      );
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        console.error("Razorpay payment lookup failed:", { status: response.status });
+        return res.status(502).json({ success: false, message: "Unable to verify Razorpay payment right now." });
+      }
+      if (result.order_id !== booking.providerOrderId ||
+          result.amount !== booking.amountInPaise ||
+          result.currency !== "INR") {
+        return res.status(400).json({ success: false, message: "Razorpay payment does not match this booking." });
+      }
+      paid = result.status === "captured";
+      paymentId = razorpayPaymentId;
+      if (result.status === "failed") booking.paymentStatus = "payment_failed";
+    }
+
+    if (paid) {
+      booking.paymentStatus = "paid";
+      booking.paymentId = paymentId;
+      await booking.save();
+    } else if (booking.paymentStatus !== "payment_failed") {
+      await booking.save();
+    }
+    return res.json({
+      success: true,
+      paid,
+      status: booking.paymentStatus,
+      bookingId
+    });
+  } catch (error) {
+    console.error("Turf payment verification failed:", error.message);
+    return res.status(502).json({
+      success: false,
+      message: "Unable to verify payment right now. Please try again shortly."
+    });
+  }
+});
 
 // ===== API Endpoint for Contact Form =====
 app.post("/api/contact", contactSubmissionLimiter, async (req, res) => {

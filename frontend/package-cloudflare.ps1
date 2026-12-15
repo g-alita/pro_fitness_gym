@@ -43,6 +43,9 @@ try {
   $entries = @($archive.Entries | ForEach-Object { $_.FullName })
   $requiredEntries = @(
     "gym.html",
+    "turf-booking-details.html",
+    "turf-booking-details.js",
+    "turf-booking-details.css",
     "_redirects",
     "_routes.json",
     "wrangler.toml",

@@ -248,6 +248,31 @@ bookingForm.addEventListener("submit", (event) => {
   }
 
   const selectedType = bookingForm.querySelector('input[name="bookingType"]:checked').value;
+  const slots = [...selectedSlots.entries()]
+    .sort(([firstDate], [secondDate]) => firstDate.localeCompare(secondDate))
+    .flatMap(([date, times]) => [...times]
+      .sort((first, second) => timeSlots.indexOf(first) - timeSlots.indexOf(second))
+      .map((time) => ({ date, time })));
+
+  if (selectedType !== "Individual") {
+    if (slots.length > 100) {
+      bookingMessage.textContent = "Group and tournament checkout supports up to 100 selected slots per booking.";
+      return;
+    }
+    try {
+      sessionStorage.setItem("proFitnessTurfBooking", JSON.stringify({
+        type: selectedType,
+        slots
+      }));
+    } catch (error) {
+      console.error("Unable to save turf booking details:", error);
+      bookingMessage.textContent = "Unable to continue to booking details. Please enable browser storage and try again.";
+      return;
+    }
+    window.location.href = "turf-booking-details.html";
+    return;
+  }
+
   const bookingDetails = [...selectedSlots.entries()]
     .sort(([firstDate], [secondDate]) => firstDate.localeCompare(secondDate))
     .map(([dateKey, times]) => {

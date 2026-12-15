@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#071a3b">
+  <title>Booking details | Pro Fitness Gym</title>
+  <link rel="stylesheet" href="gym.css">
+  <link rel="stylesheet" href="turf-booking.css">
+  <link rel="stylesheet" href="turf-booking-details.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+</head>
+
+<body>
+  <header>
+    <nav>
+      <a href="gym.html" aria-label="Pro Fitness Gym home">
+        <img src="photos/logo.png" alt="Pro Fitness Gym" style="width: auto; height: 50px; display: block;">
+      </a>
+      <a class="details-back-link" href="turf-booking.html"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back to turf slots</a>
+    </nav>
+  </header>
+
+  <main class="details-main">
+    <section class="details-heading">
+      <p class="eyebrow">PRO FITNESS TURF · HAZARIBAGH</p>
+      <h1>Booking details</h1>
+      <p>Review your requested slots, add your contact details, and choose a secure payment gateway.</p>
+    </section>
+
+    <div class="details-layout">
+      <section class="details-card">
+        <h2><i class="far fa-calendar-check" aria-hidden="true"></i> Your booking</h2>
+        <p class="booking-type-label" id="booking-type-label"></p>
+        <ul class="selected-slot-list" id="selected-slot-list"></ul>
+        <p class="no-slots-message" id="no-slots-message" role="alert" hidden>
+          Booking slots were not found. Return to the turf page and select your slots again.
+        </p>
+      </section>
+
+      <form class="details-card customer-form" id="customer-form">
+        <h2><i class="fas fa-user" aria-hidden="true"></i> Contact and event details</h2>
+        <label>
+          Your name
+          <input name="name" type="text" autocomplete="name" maxlength="120" required>
+        </label>
+        <label>
+          Email address
+          <input name="email" type="email" autocomplete="email" maxlength="254" required>
+        </label>
+        <label>
+          WhatsApp number
+          <input name="phone" type="tel" autocomplete="tel" inputmode="tel" maxlength="16"
+            placeholder="+91 98765 43210" required>
+          <small>Enter a 10-digit Indian number, with or without +91.</small>
+        </label>
+        <label>
+          <span id="event-name-label">Group / team name</span>
+          <input name="eventName" type="text" maxlength="100" required>
+        </label>
+        <label>
+          Number of participants
+          <input name="participants" type="number" min="2" max="100" step="1" value="2" required>
+        </label>
+        <label>
+          Notes for the team <span class="optional-label">(optional)</span>
+          <textarea name="notes" rows="3" maxlength="500" placeholder="Anything else we should know?"></textarea>
+        </label>
+
+        <div class="price-summary" aria-live="polite">
+          <p><span>Slot subtotal</span><strong id="subtotal"></strong></p>
+          <p><span>Taxes / extra fees</span><strong>₹0.00</strong></p>
+          <p class="final-price"><span>Final price</span><strong id="final-price"></strong></p>
+        </div>
+        <p class="availability-note">Your selected slots are a request and are subject to availability confirmation by the Pro Fitness team.</p>
+
+        <fieldset class="gateway-options">
+          <legend>Pay securely with</legend>
+          <label><input type="radio" name="gateway" value="cashfree" checked> Cashfree</label>
+          <label><input type="radio" name="gateway" value="razorpay"> Razorpay</label>
+        </fieldset>
+        <button class="confirm-button" id="pay-button" type="submit">
+          <i class="fas fa-lock" aria-hidden="true"></i> Make payment
+        </button>
+        <p class="payment-message" id="payment-message" role="status" aria-live="polite"></p>
+      </form>
+    </div>
+    <section class="details-card payment-result" id="payment-result" aria-live="polite" hidden></section>
+  </main>
+
+  <footer class="site-footer">© 2026 Pro Fitness Gym. All rights reserved.</footer>
+  <script src="api-config.js"></script>
+  <script src="turf-booking-details.js"></script>
+  <script src="auth.js"></script>
+</body>
+
+</html>

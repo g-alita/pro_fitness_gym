@@ -1,0 +1,218 @@
+.details-main {
+  width: min(1050px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 38px 0;
+}
+
+.details-back-link {
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.details-heading {
+  margin-bottom: 20px;
+}
+
+.details-heading h1 {
+  margin: 0;
+  color: #18243a;
+  font-family: Poppins, sans-serif;
+  font-size: clamp(1.8rem, 5vw, 2.6rem);
+}
+
+.details-heading > p:last-child {
+  margin: 8px 0 0;
+  color: #63718a;
+}
+
+.details-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: 18px;
+}
+
+.details-card {
+  padding: 22px;
+  border: 1px solid #d5deeb;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 14px 36px rgba(21, 43, 76, 0.09);
+}
+
+.details-card h2 {
+  margin: 0 0 16px;
+  color: #18243a;
+  font-family: Poppins, sans-serif;
+  font-size: 1.2rem;
+}
+
+.details-card h2 i {
+  margin-right: 7px;
+  color: #0876f9;
+}
+
+.booking-type-label {
+  margin: 0 0 12px;
+  color: #63718a;
+  font-weight: 600;
+}
+
+.selected-slot-list {
+  display: grid;
+  gap: 8px;
+  max-height: 360px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.selected-slot-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #d8e1ee;
+  border-radius: 8px;
+  background: #f7f9fc;
+}
+
+.selected-slot-list li strong {
+  white-space: nowrap;
+}
+
+.customer-form {
+  display: grid;
+  gap: 13px;
+}
+
+.customer-form h2 {
+  margin-bottom: 2px;
+}
+
+.customer-form > label {
+  display: grid;
+  gap: 5px;
+  color: #18243a;
+  font-weight: 600;
+}
+
+.customer-form input:not([type="radio"]),
+.customer-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #b7c8df;
+  border-radius: 8px;
+  color: #18243a;
+  font: inherit;
+}
+
+.customer-form input:focus,
+.customer-form textarea:focus {
+  border-color: #0876f9;
+  outline: 2px solid rgba(8, 118, 249, 0.15);
+}
+
+.customer-form small,
+.optional-label {
+  color: #63718a;
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.customer-form textarea {
+  resize: vertical;
+}
+
+.price-summary {
+  padding: 12px;
+  border-radius: 10px;
+  background: #f2f5fa;
+}
+
+.price-summary p {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 5px 0;
+}
+
+.price-summary .final-price {
+  margin-top: 5px;
+  padding-top: 10px;
+  border-top: 1px solid #c9d7e9;
+  color: #071a3b;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.availability-note {
+  margin: -4px 0 0;
+  color: #63718a;
+  font-size: 0.88rem;
+}
+
+.gateway-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #d8e1ee;
+  border-radius: 8px;
+}
+
+.gateway-options legend {
+  padding: 0 5px;
+  color: #18243a;
+  font-weight: 600;
+}
+
+.gateway-options label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+
+.payment-message {
+  min-height: 1.4em;
+  margin: -5px 0 0;
+  color: #9c2c2c;
+  text-align: center;
+}
+
+.payment-result {
+  margin-top: 18px;
+  color: #176345;
+}
+
+.no-slots-message {
+  color: #9c2c2c;
+}
+
+@media (max-width: 760px) {
+  .details-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .details-main {
+    width: calc(100% - 24px);
+    padding-top: 24px;
+  }
+
+  .details-card {
+    padding: 16px;
+  }
+
+  .selected-slot-list li {
+    flex-direction: column;
+    gap: 2px;
+  }
+}
