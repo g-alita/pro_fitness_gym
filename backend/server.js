@@ -1216,6 +1216,7 @@ const turfBookingSchema = new mongoose.Schema({
   checkedInAt: { type: Date, default: null }
 }, { timestamps: true, collection: "turf_bookings" });
 turfBookingSchema.index({ qrTokenHash: 1 }, { unique: true, sparse: true });
+turfBookingSchema.index({ bookingStatus: 1, "slots.date": 1 });
 const TurfBooking = gymDatabaseConnection.model("TurfBooking", turfBookingSchema);
 
 // ===== Static File Serving =====
@@ -1273,7 +1274,12 @@ const TURF_SLOT_PRICES = Object.freeze({
   "7:00 PM": 1200,
   "8:00 PM": 1200
 });
+const TURF_TOURNAMENT_SLOT_PRICES = Object.freeze({
+  "6:00 AM - 12:00 PM": 6000,
+  "3:00 PM - 11:00 PM": 8000
+});
 const TURF_BOOKING_TIMES = new Set(Object.keys(TURF_SLOT_PRICES));
+const TURF_TOURNAMENT_TIMES = new Set(Object.keys(TURF_TOURNAMENT_SLOT_PRICES));
 const MEMBERSHIP_PLAN_CATALOG = Object.freeze([
   { id: "daily", name: "Daily Pass", durationDays: 1, priceInRupees: 100 },
   { id: "monthly", name: "Monthly", durationMonths: 1, priceInRupees: 2000 },
@@ -1297,8 +1303,10 @@ function getIndiaDateParts(date = new Date()) {
     .map(({ type, value }) => [type, value]));
 }
 
-function getTurfSlotPrice(time) {
-  return TURF_SLOT_PRICES[time];
+function getTurfSlotPrice(time, type) {
+  return type === "Tournament"
+    ? TURF_TOURNAMENT_SLOT_PRICES[time]
+    : TURF_SLOT_PRICES[time];
 }
 
 app.get("/api/memberships", (req, res) => {
@@ -1310,34 +1318,144 @@ app.get("/api/memberships", (req, res) => {
   });
 });
 
-app.get("/api/turf/slots", (req, res) => {
-  const date = req.query.date;
-  if (date !== undefined) {
-    if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      return res.status(400).json({
-        success: false,
-        message: "Use a turf slot date in YYYY-MM-DD format."
-      });
-    }
-    const parsedDate = new Date(`${date}T00:00:00.000Z`);
-    if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) {
-      return res.status(400).json({
-        success: false,
-        message: "The requested turf slot date is invalid."
-      });
-    }
+function addDaysToDateKey(dateKey, days) {
+  const date = new Date(`${dateKey}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function getTurfSlotInterval(type, time) {
+  if (typeof time !== "string") return null;
+  const range = type === "Tournament" ? time.split(" - ") : [time];
+  const parseClock = (clock) => {
+    const match = /^(\d{1,2}):(\d{2}) (AM|PM)$/.exec(clock || "");
+    if (!match) return null;
+    const hour = Number(match[1]) % 12 + (match[3] === "PM" ? 12 : 0);
+    return hour * 60 + Number(match[2]);
+  };
+  const startMinutes = parseClock(range[0]);
+  const endMinutes = range.length === 2 ? parseClock(range[1]) : startMinutes + 60;
+  return startMinutes === null || endMinutes === null
+    ? null
+    : { startMinutes, endMinutes };
+}
+
+function turfSlotsOverlap(firstType, firstTime, secondType, secondTime) {
+  const first = getTurfSlotInterval(firstType, firstTime);
+  const second = getTurfSlotInterval(secondType, secondTime);
+  return Boolean(first && second &&
+    first.startMinutes < second.endMinutes &&
+    second.startMinutes < first.endMinutes);
+}
+
+function getTurfSlotAvailability(type, date, time, bookings, todayKey, nowMinutes) {
+  const booked = bookings.some((booking) =>
+    Array.isArray(booking.slots) && booking.slots.some((slot) =>
+      slot.date === date && turfSlotsOverlap(type, time, booking.type, slot.time)
+    )
+  );
+  if (booked) return { available: false, status: "booked" };
+  if (date < todayKey) return { available: false, status: "past" };
+  if (type === "Tournament" && date < addDaysToDateKey(todayKey, 7)) {
+    return { available: false, status: "advance_notice" };
+  }
+  const interval = getTurfSlotInterval(type, time);
+  if (type !== "Tournament" && date === todayKey &&
+      interval.startMinutes <= nowMinutes + 30) {
+    return { available: false, status: "cutoff" };
+  }
+  return { available: true, status: "available" };
+}
+
+app.get("/api/turf/slots", async (req, res) => {
+  const type = req.query.type || "Group";
+  if (!["Group", "Individual", "Tournament"].includes(type)) {
+    return res.status(400).json({ success: false, message: "Choose a valid turf booking type." });
   }
 
-  return res.json({
-    success: true,
-    date: date || null,
-    timezone: "Asia/Kolkata",
-    availability: "confirmation_required",
-    slots: Object.entries(TURF_SLOT_PRICES).map(([time, priceInRupees]) => ({
-      time,
-      priceInRupees
-    }))
-  });
+  const startDate = req.query.startDate || req.query.date;
+  if (startDate === undefined) {
+    const catalog = type === "Tournament" ? TURF_TOURNAMENT_SLOT_PRICES : TURF_SLOT_PRICES;
+    return res.json({
+      success: true,
+      date: null,
+      timezone: "Asia/Kolkata",
+      availability: "confirmation_required",
+      slots: Object.entries(catalog).map(([time, priceInRupees]) => ({ time, priceInRupees }))
+    });
+  }
+  if (typeof startDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+    return res.status(400).json({
+      success: false,
+      message: "Use a turf slot date in YYYY-MM-DD format."
+    });
+  }
+  const parsedDate = new Date(`${startDate}T00:00:00.000Z`);
+  if (Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== startDate) {
+    return res.status(400).json({
+      success: false,
+      message: "The requested turf slot date is invalid."
+    });
+  }
+
+  const requestedDays = req.query.startDate === undefined
+    ? 1
+    : Number(req.query.days || 42);
+  if (!Number.isInteger(requestedDays) || requestedDays < 1 || requestedDays > 42) {
+    return res.status(400).json({
+      success: false,
+      message: "Request availability for between 1 and 42 days."
+    });
+  }
+
+  const endDate = addDaysToDateKey(startDate, requestedDays - 1);
+  const catalog = type === "Tournament" ? TURF_TOURNAMENT_SLOT_PRICES : TURF_SLOT_PRICES;
+  try {
+    await connectToMongoDB();
+    const bookings = await TurfBooking.find({
+      bookingStatus: { $in: ["confirmed", "pending_payment"] },
+      "slots.date": { $gte: startDate, $lte: endDate }
+    }).select("type slots").lean();
+    const indiaNow = getIndiaDateParts();
+    const todayKey = `${indiaNow.year}-${indiaNow.month}-${indiaNow.day}`;
+    const nowMinutes = Number(indiaNow.hour) * 60 + Number(indiaNow.minute);
+    const dates = Array.from({ length: requestedDays }, (_, index) => {
+      const date = addDaysToDateKey(startDate, index);
+      const slots = Object.entries(catalog).map(([time, priceInRupees]) => ({
+        time,
+        priceInRupees,
+        ...getTurfSlotAvailability(type, date, time, bookings, todayKey, nowMinutes)
+      }));
+      return {
+        date,
+        slots,
+        fullyBooked: slots.every((slot) => slot.status === "booked"),
+        available: slots.some((slot) => slot.available)
+      };
+    });
+    const responseBody = {
+      success: true,
+      type,
+      startDate,
+      days: requestedDays,
+      timezone: "Asia/Kolkata",
+      availability: "live",
+      dates
+    };
+    if (req.query.date !== undefined && req.query.startDate === undefined) {
+      responseBody.date = startDate;
+      responseBody.slots = dates[0].slots;
+      responseBody.fullyBooked = dates[0].fullyBooked;
+      responseBody.available = dates[0].available;
+    }
+    return res.json(responseBody);
+  } catch (error) {
+    console.error("Unable to load turf slot availability:", error.message);
+    return res.status(503).json({
+      success: false,
+      message: "Unable to load live turf availability right now. Please try again."
+    });
+  }
 });
 
 function validateTurfBooking(body) {
@@ -1374,10 +1492,14 @@ function validateTurfBooking(body) {
   const nowMinutes = Number(indiaNow.hour) * 60 + Number(indiaNow.minute);
   const slotKeys = new Set();
   const slots = [];
+  const allowedTimes = body.type === "Tournament" ? TURF_TOURNAMENT_TIMES : TURF_BOOKING_TIMES;
+  const minimumBookingDate = body.type === "Tournament"
+    ? addDaysToDateKey(todayKey, 7)
+    : todayKey;
   for (const slot of body.slots) {
     if (!slot || typeof slot.date !== "string" ||
         !/^\d{4}-\d{2}-\d{2}$/.test(slot.date) ||
-        !TURF_BOOKING_TIMES.has(slot.time)) {
+        !allowedTimes.has(slot.time)) {
       return { error: "One or more selected turf slots are invalid. Please select them again." };
     }
     const parsedDate = new Date(`${slot.date}T00:00:00.000Z`);
@@ -1389,18 +1511,19 @@ function validateTurfBooking(body) {
       return { error: "A turf slot cannot be selected more than once." };
     }
     slotKeys.add(slotKey);
-    if (slot.date < todayKey) {
-      return { error: "Past turf slots cannot be booked." };
+    if (slot.date < minimumBookingDate) {
+      return {
+        error: body.type === "Tournament"
+          ? "Tournament sessions must be booked at least 7 days in advance."
+          : "Past turf slots cannot be booked."
+      };
     }
-    if (slot.date === todayKey) {
-      const [timePart, meridiem] = slot.time.split(" ");
-      const [hourPart, minutePart] = timePart.split(":").map(Number);
-      const hour = hourPart % 12 + (meridiem === "PM" ? 12 : 0);
-      if (hour * 60 + minutePart <= nowMinutes) {
-        return { error: "One or more selected slots have already passed." };
-      }
+    const interval = getTurfSlotInterval(body.type, slot.time);
+    if (body.type !== "Tournament" && slot.date === todayKey &&
+        interval.startMinutes <= nowMinutes + 30) {
+      return { error: "Group and Individual sessions must be booked at least 30 minutes ahead." };
     }
-    slots.push({ date: slot.date, time: slot.time, price: getTurfSlotPrice(slot.time) });
+    slots.push({ date: slot.date, time: slot.time, price: getTurfSlotPrice(slot.time, body.type) });
   }
 
   return {
@@ -1417,6 +1540,23 @@ function validateTurfBooking(body) {
       subtotalInPaise: slots.reduce((total, slot) => total + slot.price * 100, 0)
     }
   };
+}
+
+async function findBookedTurfSlotConflicts(booking) {
+  const dates = [...new Set(booking.slots.map((slot) => slot.date))];
+  await connectToMongoDB();
+  const activeBookings = await TurfBooking.find({
+    bookingStatus: { $in: ["confirmed", "pending_payment"] },
+    "slots.date": { $in: dates }
+  }).select("type slots").lean();
+  return booking.slots.filter((candidate) =>
+    activeBookings.some((existing) =>
+      Array.isArray(existing.slots) && existing.slots.some((slot) =>
+        slot.date === candidate.date &&
+        turfSlotsOverlap(booking.type, candidate.time, existing.type, slot.time)
+      )
+    )
+  );
 }
 
 function addTurfBookingFees(booking) {
@@ -1507,6 +1647,21 @@ app.post("/api/turf-bookings/confirm", turfCheckoutLimiter, async (req, res) => 
   const validated = validateTurfBooking(req.body);
   if (validated.error) {
     return res.status(400).json({ success: false, message: validated.error });
+  }
+  try {
+    const conflicts = await findBookedTurfSlotConflicts(validated.booking);
+    if (conflicts.length) {
+      return res.status(409).json({
+        success: false,
+        message: "One or more selected turf slots have just been booked. Return to the turf page and select available slots."
+      });
+    }
+  } catch (error) {
+    console.error("Unable to verify turf slot availability before confirmation:", error.message);
+    return res.status(503).json({
+      success: false,
+      message: "Unable to verify slot availability right now. Please try again."
+    });
   }
   let whatsappConfigured;
   try {
@@ -1785,6 +1940,21 @@ app.post("/api/turf-bookings/checkout", turfCheckoutLimiter, async (req, res) =>
   const validated = validateTurfBooking(req.body);
   if (validated.error) {
     return res.status(400).json({ success: false, message: validated.error });
+  }
+  try {
+    const conflicts = await findBookedTurfSlotConflicts(validated.booking);
+    if (conflicts.length) {
+      return res.status(409).json({
+        success: false,
+        message: "One or more selected turf slots have just been booked. Return to the turf page and select available slots."
+      });
+    }
+  } catch (error) {
+    console.error("Unable to verify turf slot availability before checkout:", error.message);
+    return res.status(503).json({
+      success: false,
+      message: "Unable to verify slot availability right now. Please try again."
+    });
   }
   const booking = addTurfBookingFees(validated.booking);
   const bookingId = `TF${crypto.randomBytes(15).toString("hex")}`;

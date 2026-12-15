@@ -103,22 +103,15 @@
                 <tbody id="slot-rows"></tbody>
               </table>
             </div>
-            <p class="slot-help">Select one or more available session times. Group and tournament checkout supports up to 100 slots per booking.</p>
-            <div class="price-guide" aria-label="Turf session prices">
-              <p><span>6:00 AM – 5:00 PM</span><strong>₹900 / slot</strong></p>
-              <p><span>5:00 PM – 12:00 AM</span><strong>₹1,200 / slot</strong></p>
-            </div>
+            <p class="slot-help" id="slot-help" role="status" aria-live="polite">Loading live slot availability…</p>
+            <div class="price-guide" id="price-guide" aria-label="Turf session prices"></div>
           </section>
         </div>
 
-        <details class="booking-rules" id="about-turf">
-          <summary><i class="fas fa-info-circle" aria-hidden="true"></i> Turf rules and booking information</summary>
-          <ul>
-            <li>Please arrive a few minutes before your selected session.</li>
-            <li>Wear suitable sports shoes on the turf.</li>
-            <li>Availability and booking are confirmed by the Pro Fitness team.</li>
-          </ul>
-        </details>
+        <section class="booking-rules" id="about-turf" aria-labelledby="booking-rules-heading">
+          <h3 id="booking-rules-heading"><i class="fas fa-info-circle" aria-hidden="true"></i> Turf rules and booking information</h3>
+          <ul id="turf-rules-list"></ul>
+        </section>
 
         <button class="confirm-button" type="submit"><i class="far fa-check-circle" aria-hidden="true"></i> Request booking</button>
         <p class="booking-message" id="booking-message" role="status" aria-live="polite"></p>
@@ -127,6 +120,7 @@
   </main>
 
   <footer class="site-footer">© 2026 Pro Fitness Gym. All rights reserved.</footer>
+  <script src="api-config.js"></script>
   <script src="turf-booking.js"></script>
   <script src="auth.js"></script>
 </body>

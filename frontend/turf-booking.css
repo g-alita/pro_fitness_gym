@@ -371,6 +371,13 @@ body > header {
   cursor: not-allowed;
 }
 
+.calendar-day.is-fully-booked:disabled {
+  border: 1px solid #d88a8a;
+  background: #faeaea;
+  color: #a32626;
+  font-weight: 700;
+}
+
 .calendar-day.is-empty {
   pointer-events: none;
 }
@@ -485,6 +492,25 @@ body > header {
   box-shadow: 0 0 0 3px rgba(7, 184, 136, 0.2);
 }
 
+.slot-booked {
+  display: inline-block;
+  color: #a32626;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.day-status {
+  display: block;
+  color: #a32626;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.slot-help.is-error {
+  color: #a32626;
+}
+
 .time-slot:focus-visible,
 .calendar-day:focus-visible,
 .calendar-toolbar button:focus-visible,
@@ -497,29 +523,27 @@ body > header {
 
 .booking-rules {
   margin: 16px 0 12px;
+  padding: 12px 14px;
   border: 1px solid #c8d6e8;
   border-radius: 10px;
   color: var(--turf-ink);
 }
 
-.booking-rules summary {
-  padding: 9px 13px;
-  cursor: pointer;
-  list-style: none;
+.booking-rules h3 {
+  margin: 0 0 8px;
+  color: var(--turf-ink);
+  font-family: Poppins, sans-serif;
+  font-size: 0.98rem;
 }
 
-.booking-rules summary::-webkit-details-marker {
-  display: none;
-}
-
-.booking-rules summary i {
+.booking-rules h3 i {
   margin-right: 7px;
   color: var(--turf-blue);
 }
 
 .booking-rules ul {
   margin: 0;
-  padding: 0 24px 12px 42px;
+  padding: 0 8px 0 26px;
   color: var(--turf-muted);
 }
 
