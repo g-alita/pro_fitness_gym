@@ -274,6 +274,13 @@ function renderPriceGuide(prices) {
   }));
 }
 
+function hasOnlyCutoffSlots(dateAvailability) {
+  return Boolean(
+    dateAvailability?.slots.length &&
+    dateAvailability.slots.every((slot) => slot.status === "cutoff")
+  );
+}
+
 function renderCalendar() {
   const year = displayedMonth.getFullYear();
   const month = displayedMonth.getMonth();
@@ -305,6 +312,7 @@ function renderCalendar() {
     );
     const beforeMinimumDate = dateKey < getMinimumBookingDate();
     const hasAvailableSlots = Boolean(dateAvailability?.slots.some((slot) => slot.available));
+    const noRemainingSlotsToday = dateKey === todayKey && hasOnlyCutoffSlots(dateAvailability);
     const unavailable = dateKey < todayKey || beforeMinimumDate ||
       availabilityLoading || Boolean(availabilityError) || !hasAvailableSlots;
     const dayButton = document.createElement("button");
@@ -319,6 +327,8 @@ function renderCalendar() {
     });
     const availabilityLabel = fullyBooked
       ? " Fully booked."
+      : noRemainingSlotsToday
+        ? " No remaining slots today; check upcoming dates."
       : beforeMinimumDate
         ? " Tournament booking opens at least 7 days before the session."
         : hasAvailableSlots
@@ -392,7 +402,11 @@ function renderTimeSlots() {
     if (!availabilityLoading && !dateAvailability?.slots.some((slot) => slot.available)) {
       const status = document.createElement("span");
       status.className = "day-status";
-      status.textContent = fullyBooked ? "Unavailable" : "No available slots";
+      status.textContent = fullyBooked
+        ? "Unavailable"
+        : dateKey === todayKey && hasOnlyCutoffSlots(dateAvailability)
+          ? "No remaining slots today"
+          : "No available slots";
       dateCell.appendChild(status);
     }
     row.appendChild(dateCell);

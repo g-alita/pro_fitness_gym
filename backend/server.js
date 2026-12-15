@@ -1053,6 +1053,12 @@ async function connectToMongoDB() {
             console.error("Failed to create contact_query collection:", error.message);
           }
         }
+        try {
+          await TurfBooking.createCollection();
+        } catch (error) {
+          if (error.code !== 48) throw error;
+        }
+        await TurfBooking.init();
       })
       .catch((error) => {
         mongoConnectionPromise = null;
