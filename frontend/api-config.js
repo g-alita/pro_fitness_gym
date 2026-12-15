@@ -1,4 +1,4 @@
-window.PRO_FITNESS_API_BASE_URL = "https://wnxkfld9lc.execute-api.ap-south-1.amazonaws.com";
+window.PRO_FITNESS_API_BASE_URL = "";
 
 window.PRO_FITNESS_API_ROUTES = Object.freeze({
   contact: "/api/contact",
