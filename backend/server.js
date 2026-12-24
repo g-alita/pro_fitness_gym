@@ -550,6 +550,8 @@ function createEmailOtpRequestHandler(accountType) {
         success: false,
         message: error.status === 429
           ? "Too many sign-in code requests. Please try again later."
+          : error.code === "SUPABASE_NOT_CONFIGURED"
+            ? "Email sign-in is not configured on the server."
           : "Unable to send a sign-in code right now. Please try again later."
       });
     }

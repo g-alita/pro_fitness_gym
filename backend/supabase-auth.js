@@ -24,7 +24,9 @@ function getSupabaseConfig() {
 async function requestSupabaseAuth(path, payload) {
   const config = getSupabaseConfig();
   if (!config) {
-    throw new Error("Supabase email sign-in is not configured.");
+    const error = new Error("Supabase email sign-in is not configured.");
+    error.code = "SUPABASE_NOT_CONFIGURED";
+    throw error;
   }
 
   let response;
