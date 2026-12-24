@@ -3,6 +3,9 @@ name = "pro-fitness-gym"
 main = "./worker.js"
 compatibility_date = "2026-12-15"
 
+[vars]
+BACKEND_API_URL = "https://wnxkfld9lc.execute-api.ap-south-1.amazonaws.com"
+
 [assets]
 directory = "."
 binding = "ASSETS"

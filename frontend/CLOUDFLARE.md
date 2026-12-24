@@ -1,13 +1,14 @@
 # Cloudflare Pages deployment
 
-This folder contains the static gym website. The current frontend configuration calls API Gateway directly; the Lambda must allow the frontend origin as described in `../backend/LAMBDA.md`.
+This folder contains the static gym website and Cloudflare Worker proxy. The frontend calls `/api/*` on the same origin; the Worker forwards those requests to API Gateway using `BACKEND_API_URL`.
 
 ## Configure Pages
 
 - Set the Pages project root directory to `frontend`.
 - Use the `None` framework preset, no build command, and `.` as the build output directory.
-- Keep API secrets on Lambda. The API Gateway URL in `api-config.js` is public and contains no credentials.
-- The `/api/*` Pages Function and `_routes.json` are an optional same-origin proxy setup. If you use that proxy instead, leave the frontend API base URL empty and configure `BACKEND_API_URL` in the Pages project; the Lambda CORS origin must then match the Pages site origin.
+- Keep API secrets on Lambda. `BACKEND_API_URL` is a public API base URL, not a credential.
+- For the Worker deployment, Wrangler reads `BACKEND_API_URL` from `wrangler.toml`. If setting it in the Cloudflare dashboard instead, add the same variable under the Worker’s **Settings > Variables and Secrets** and redeploy.
+- The `/api/*` Pages Function and `_routes.json` provide the same proxy when deploying as Cloudflare Pages; configure `BACKEND_API_URL` in the Pages project settings.
 
 ## Deploy with Wrangler
 
@@ -22,4 +23,4 @@ Create the Pages project with the same name if it does not exist. You can also c
 
 The generated `../frontend-cloudflare.zip` contains the static assets and Function source, but dashboard drag-and-drop does not compile a `functions/` directory. Deploy the `frontend/` directory with Wrangler (or use Git integration) so the `/api/*` proxy is active.
 
-The site redirects `/` to `gym.html`. With the current direct API configuration, browser requests are cross-origin and rely on credentialed CORS and secure cross-site Lambda session cookies. Configure Lambda environment variables as described in `../backend/LAMBDA.md`.
+The site redirects `/` to `gym.html`. With the same-origin proxy, browser API requests do not need cross-origin CORS. If you configure the frontend to call API Gateway directly instead, set Lambda's `FRONTEND_ORIGIN` to the exact site origin for credentialed CORS and secure cross-site session cookies.
