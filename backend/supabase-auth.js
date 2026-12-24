@@ -21,6 +21,29 @@ function getSupabaseConfig() {
   };
 }
 
+function getSupabaseErrorDetails(result) {
+  if (!result || typeof result !== "object") return {};
+
+  const nestedError = result.error && typeof result.error === "object"
+    ? result.error
+    : {};
+  const rawCode = result.code || result.error_code || nestedError.code;
+  const rawMessage = result.msg || result.message || result.error_description ||
+    (typeof result.error === "string" ? result.error : nestedError.message);
+  const code = typeof rawCode === "string" && /^[A-Za-z0-9_.-]{1,100}$/.test(rawCode)
+    ? rawCode
+    : undefined;
+  const message = typeof rawMessage === "string"
+    ? rawMessage
+      .replace(/[\r\n\t]+/g, " ")
+      .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[redacted email]")
+      .slice(0, 300)
+      .trim()
+    : undefined;
+
+  return { code, message };
+}
+
 async function requestSupabaseAuth(path, payload) {
   const config = getSupabaseConfig();
   if (!config) {
@@ -58,8 +81,16 @@ async function requestSupabaseAuth(path, payload) {
   }
 
   if (!response.ok) {
-    const error = new Error("Supabase Auth request failed.");
+    const details = getSupabaseErrorDetails(result);
+    console.error("SUPABASE EMAIL OTP ERROR:", {
+      status: response.status,
+      code: details.code,
+      message: details.message || "Supabase returned no structured error message."
+    });
+
+    const error = new Error("Supabase email OTP request failed.");
     error.status = response.status;
+    error.code = details.code || "SUPABASE_AUTH_ERROR";
     throw error;
   }
   return result;
