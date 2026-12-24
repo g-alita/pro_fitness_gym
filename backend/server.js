@@ -1829,8 +1829,8 @@ app.post("/api/turf-bookings/confirm", turfCheckoutLimiter, async (req, res) => 
       statusSaved: deliveryStatusSaved
     },
     message: allDeliveriesSucceeded
-      ? "Booking confirmed. Your QR entry pass was sent by email and WhatsApp."
-      : "Booking confirmed, but one or more pass messages could not be delivered. Keep the QR pass shown here and contact the gym if you did not receive it."
+      ? "Booking confirmed with no online payment collected. Your QR entry pass was sent by email and WhatsApp."
+      : "Booking confirmed with no online payment collected, but one or more pass messages could not be delivered. Keep the QR pass shown here and contact the gym if you did not receive it."
   });
 });
 
@@ -1847,6 +1847,13 @@ app.get("/api/turf-bookings/pass", turfPassLimiter, async (req, res) => {
       return res.status(404).json({ success: false, message: "This turf entry pass is invalid." });
     }
 
+    const passBookingDetails = {
+      bookingId: booking.bookingId,
+      type: booking.type,
+      eventName: booking.eventName,
+      participants: booking.participants,
+      slots: booking.slots.map(({ date, time }) => ({ date, time }))
+    };
     const indiaNow = getIndiaDateParts();
     const today = `${indiaNow.year}-${indiaNow.month}-${indiaNow.day}`;
     const todaysSlots = booking.slots.filter((slot) => slot.date === today);
@@ -1855,7 +1862,8 @@ app.get("/api/turf-bookings/pass", turfPassLimiter, async (req, res) => {
         success: true,
         valid: false,
         status: "not_valid_today",
-        message: "This pass is not valid for entry today."
+        message: "This pass is not valid for entry today.",
+        booking: passBookingDetails
       });
     }
     if (booking.checkedInAt) {
@@ -1863,7 +1871,8 @@ app.get("/api/turf-bookings/pass", turfPassLimiter, async (req, res) => {
         success: true,
         valid: false,
         status: "already_used",
-        message: "This entry pass has already been used."
+        message: "This entry pass has already been used.",
+        booking: passBookingDetails
       });
     }
 
@@ -1871,13 +1880,7 @@ app.get("/api/turf-bookings/pass", turfPassLimiter, async (req, res) => {
       success: true,
       valid: true,
       status: "valid",
-      booking: {
-        bookingId: booking.bookingId,
-        type: booking.type,
-        eventName: booking.eventName,
-        participants: booking.participants,
-        slots: todaysSlots
-      }
+      booking: passBookingDetails
     });
   } catch (error) {
     console.error("Turf entry pass validation failed:", error.message);

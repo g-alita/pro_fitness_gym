@@ -493,8 +493,16 @@ body > header {
 }
 
 .slot-booked {
-  display: inline-block;
-  color: #a32626;
+  display: inline-flex;
+  min-width: 54px;
+  min-height: 28px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  border: 1px solid #d5dce7;
+  border-radius: 999px;
+  background: #edf1f6;
+  color: #667085;
   font-size: 0.72rem;
   font-weight: 700;
   white-space: nowrap;

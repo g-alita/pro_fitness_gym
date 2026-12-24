@@ -220,6 +220,7 @@ document.querySelectorAll('input[name="bookingType"]').forEach((input) => {
 
 function renderBookingTypeInformation() {
   const type = getSelectedBookingType();
+  const submitButton = bookingForm.querySelector('button[type="submit"]');
   const rules = [
     "Booked status reflects reservations saved in the system. Individual email requests are not held until the team confirms them.",
     "Only available slots can be selected. Booked slots are marked Booked, and dates with no available slots are unavailable.",
@@ -243,11 +244,13 @@ function renderBookingTypeInformation() {
       "Session prices are ₹900 for 6:00 AM–4:00 PM starts and ₹1,200 from 5:00 PM onwards."
     );
     if (type === "Individual") {
-      rules.push("Request booking opens your email app so the Pro Fitness team can confirm your request.");
+      rules.push("Email your Individual booking inquiry; staff will handle the slot manually and confirm it with you.");
       slotHelp.textContent = "Select an available session; your Individual request will open in your email app.";
+      submitButton.innerHTML = '<i class="far fa-envelope" aria-hidden="true"></i> Email booking inquiry';
     } else {
       rules.push("Select up to 100 sessions for a Group booking.");
       slotHelp.textContent = "Select one or more available sessions. Group bookings are confirmed on the booking details page.";
+      submitButton.innerHTML = '<i class="far fa-check-circle" aria-hidden="true"></i> Continue to confirm booking';
     }
     renderPriceGuide([
       ["6:00 AM–4:00 PM starts", "₹900 / session"],

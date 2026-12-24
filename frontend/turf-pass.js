@@ -20,13 +20,19 @@ function showPassDetails(booking) {
     ? `${booking.type}: ${booking.eventName} (${booking.participants} participants)`
     : `${booking.type} booking (${booking.participants} participants)`;
   const slotsHeading = document.createElement("h3");
-  slotsHeading.textContent = "Today's booked slots";
+  slotsHeading.textContent = "Booked slots";
   const slotsList = document.createElement("ul");
   slotsList.className = "selected-slot-list";
   booking.slots.forEach((slot) => {
     const item = document.createElement("li");
     const time = document.createElement("span");
-    time.textContent = slot.time;
+    const date = new Date(`${slot.date}T00:00:00`).toLocaleDateString(undefined, {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+      year: "numeric"
+    });
+    time.textContent = `${date} - ${slot.time}`;
     item.appendChild(time);
     slotsList.appendChild(item);
   });
@@ -49,6 +55,7 @@ async function loadEntryPass() {
     }
 
     passCard.hidden = false;
+    if (result.booking) showPassDetails(result.booking);
     if (!result.valid) {
       showPassStatus(
         result.status === "already_used" ? "Pass already used" : "Pass not valid today",
@@ -59,7 +66,6 @@ async function loadEntryPass() {
 
     passStatusHeading.textContent = "Valid entry pass";
     passMessage.textContent = "Show this page to Pro Fitness staff at the turf entrance.";
-    showPassDetails(result.booking);
     checkInButton.hidden = false;
   } catch (error) {
     passMessage.textContent = error.message;
