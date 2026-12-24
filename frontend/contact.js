@@ -73,14 +73,24 @@ document.querySelectorAll('.nav-links a').forEach(link => {
   }
 });
 
-const membershipPlans = {
+const matwariMembershipPlans = {
   daily: 'Daily Pass - ₹100',
   monthly: 'Monthly - ₹2000',
   'three-months': '3 Months - ₹4000',
   'six-months': '6 Months - ₹7000',
   annual: 'Annual - ₹10000'
 };
-const requestedPlan = new URLSearchParams(window.location.search).get('plan');
+const indralokMembershipPlans = {
+  monthly: 'Monthly - ₹2500',
+  'three-months': '3 Months - ₹5000',
+  'six-months': '6 Months - ₹7800',
+  annual: 'Annual - ₹12000'
+};
+const queryParams = new URLSearchParams(window.location.search);
+const requestedPlan = queryParams.get('plan');
+const membershipPlans = queryParams.get('branch') === 'indralok'
+  ? indralokMembershipPlans
+  : matwariMembershipPlans;
 const selectedMembershipPlan = membershipPlans[requestedPlan] || '';
 if (selectedMembershipPlan) {
   document.getElementById('selected-plan-value').textContent = selectedMembershipPlan;

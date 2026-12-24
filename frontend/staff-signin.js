@@ -91,3 +91,4 @@ emailCodeInput.addEventListener("keydown", (event) => {
     verifyStaffEmailCode();
   }
 });
+window.initializeGoogleSignIn("staff");

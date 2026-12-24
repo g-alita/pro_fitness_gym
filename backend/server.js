@@ -34,6 +34,7 @@ const ADMIN_DATA_DATABASE_NAME = "profitnessgym";
 const ADMIN_EMAIL_COLLECTION_NAME = "admin mail";
 const USER_EMAIL_COLLECTION_NAME = "user mail";
 const USER_PHONE_COLLECTION_NAME = "user number";
+const STAFF_EMAIL_COLLECTION_NAME = "staff mail";
 const STAFF_ALLOWLIST_COLLECTION_NAME = "staff_allowlist";
 const USER_PHONE_AUTHENTICATOR_COLLECTION_NAME = "user_phone_authenticators";
 const PHONE_LOGIN_OTP_COLLECTION_NAME = "phone_login_otps";
@@ -79,6 +80,7 @@ const ADMIN_HIDDEN_COLLECTIONS = new Set([
   "user_phone_enrollment_tokens",
   USER_EMAIL_OTP_COLLECTION_NAME,
   ADMIN_EMAIL_OTP_COLLECTION_NAME,
+  STAFF_EMAIL_COLLECTION_NAME,
   STAFF_ALLOWLIST_COLLECTION_NAME
 ]);
 const ADMIN_DATASET_LABELS = {
@@ -161,6 +163,15 @@ async function isEmailInAllowlist(collectionName, email) {
   return Boolean(await getGymDatabase().collection(collectionName).findOne({
     MAIL: new RegExp(`^${escapeRegex(email)}$`, "i")
   }));
+}
+
+async function isGoogleAccountAllowed(role, email) {
+  const collectionName = {
+    user: USER_EMAIL_COLLECTION_NAME,
+    admin: ADMIN_EMAIL_COLLECTION_NAME,
+    staff: STAFF_EMAIL_COLLECTION_NAME
+  }[role];
+  return isEmailInAllowlist(collectionName, email);
 }
 
 async function isUserPhoneAllowlisted(phone) {
@@ -341,7 +352,12 @@ async function isAuthorizedUserSession(session) {
 async function isAuthorizedStaffSession(session) {
   if (!session || session.role !== "staff") return false;
   if (session.email) {
-    return isAccountAllowed("staff", session.email.toLowerCase());
+    const email = session.email.toLowerCase();
+    return (await isEmailInAllowlist(STAFF_EMAIL_COLLECTION_NAME, email)) ||
+      Boolean(await StaffAllowlist.exists({
+        email,
+        enabled: { $ne: false }
+      }));
   }
   return Boolean(session.phone && await isStaffPhoneAllowlisted(session.phone));
 }
@@ -919,18 +935,18 @@ app.post("/api/auth/google/:role", googleLoginLimiter, async (req, res) => {
       message: "Google sign-in is not configured on the server."
     });
   }
-  if (!["user", "admin"].includes(role)) {
+  if (!["user", "admin", "staff"].includes(role)) {
     return res.status(400).json({
       success: false, message: "A valid Google sign-in role is required."
     });
   }
 
   let email;
-  if (role === "admin") {
-    if (typeof accessToken !== "string" || !accessToken || accessToken.length > 8192) {
+  if (role === "admin" && typeof accessToken === "string" && accessToken) {
+    if (accessToken.length > 8192) {
       return res.status(401).json({
         success: false,
-        message: "Sign in with Google to grant spreadsheet access to your admin account."
+        message: "Google account could not be verified. Please try again."
       });
     }
 
@@ -1011,12 +1027,10 @@ app.post("/api/auth/google/:role", googleLoginLimiter, async (req, res) => {
 
   try {
     await connectToMongoDB();
-    if (!await isAccountAllowed(role, email)) {
+    if (!await isGoogleAccountAllowed(role, email)) {
       return res.status(403).json({
         success: false,
-        message: role === "admin"
-          ? "This Google account is not authorized for admin access."
-          : "This Google account is not authorized for user access."
+        message: `This Google account is not authorized for ${role} access.`
       });
     }
 

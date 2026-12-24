@@ -30,6 +30,7 @@
       }
 
       if (role === "admin") {
+        sessionStorage.removeItem("adminGoogleAccessToken");
         localStorage.setItem("adminLoggedIn", "true");
         localStorage.setItem("adminEmail", result.email);
         localStorage.removeItem("adminPhone");
@@ -43,6 +44,22 @@
         return;
       }
 
+      if (role === "staff") {
+        sessionStorage.removeItem("adminGoogleAccessToken");
+        localStorage.setItem("staffLoggedIn", "true");
+        localStorage.setItem("staffEmail", result.email);
+        localStorage.removeItem("staffPhone");
+        localStorage.removeItem("adminLoggedIn");
+        localStorage.removeItem("adminEmail");
+        localStorage.removeItem("adminPhone");
+        localStorage.removeItem("userLoggedIn");
+        localStorage.removeItem("userEmail");
+        localStorage.removeItem("userPhone");
+        window.location.replace("staff.html");
+        return;
+      }
+
+      sessionStorage.removeItem("adminGoogleAccessToken");
       localStorage.setItem("userLoggedIn", "true");
       localStorage.setItem("userEmail", result.email);
       localStorage.removeItem("userPhone");
@@ -144,26 +161,16 @@
   window.initializeGoogleSignIn = async function (role) {
     const status = document.getElementById("googleSignInStatus");
     const container = document.getElementById("googleSignInButton");
-    if (!status || !container || !["user", "admin"].includes(role)) return;
+    if (!status || !container || !["user", "admin", "staff"].includes(role)) return;
 
     try {
       const configResponse = await window.proFitnessApiFetch("/api/auth/google/config");
       const config = await configResponse.json();
-      if (!configResponse.ok) {
+      if (!configResponse.ok || !config.clientId) {
         throw new Error(config.message || "Google sign-in is not configured.");
       }
 
       await loadGoogleIdentityServices();
-      if (role === "admin") {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "google-admin-signin-button";
-        button.innerHTML = '<i class="fab fa-google" aria-hidden="true"></i> Continue with Google';
-        container.replaceChildren(button);
-        attachGoogleAdminAuthorization(button, config.clientId, status);
-        return;
-      }
-
       window.google.accounts.id.initialize({
         client_id: config.clientId,
         callback: (response) => handleGoogleCredential(response, role, status)
