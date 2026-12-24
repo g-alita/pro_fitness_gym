@@ -165,7 +165,7 @@ async function isEmailInAllowlist(collectionName, email) {
   }));
 }
 
-async function isGoogleAccountAllowed(role, email) {
+async function isEmailAccountAllowed(role, email) {
   const collectionName = {
     user: USER_EMAIL_COLLECTION_NAME,
     admin: ADMIN_EMAIL_COLLECTION_NAME,
@@ -528,7 +528,7 @@ function createEmailOtpRequestHandler(accountType) {
     const normalizedEmail = email.trim().toLowerCase();
     try {
       await connectToMongoDB();
-      if (!await isAccountAllowed(accountType, normalizedEmail)) {
+      if (!await isEmailAccountAllowed(accountType, normalizedEmail)) {
         return res.json({
           success: true,
           message: "If the email belongs to an authorized account, a sign-in code will be sent."
@@ -569,7 +569,7 @@ function createEmailOtpVerifyHandler(accountType) {
     const normalizedEmail = email.trim().toLowerCase();
     try {
       await connectToMongoDB();
-      if (!await isAccountAllowed(accountType, normalizedEmail)) {
+      if (!await isEmailAccountAllowed(accountType, normalizedEmail)) {
         return res.status(401).json({
           success: false,
           message: "The email or sign-in code is incorrect or expired."
@@ -579,7 +579,7 @@ function createEmailOtpVerifyHandler(accountType) {
       const { user } = await verifyEmailOtp(normalizedEmail, code);
       const verifiedEmail = user?.email?.trim().toLowerCase();
       if (verifiedEmail !== normalizedEmail ||
-          !await isAccountAllowed(accountType, normalizedEmail)) {
+          !await isEmailAccountAllowed(accountType, normalizedEmail)) {
         return res.status(401).json({
           success: false,
           message: "The email or sign-in code is incorrect or expired."
@@ -1027,7 +1027,7 @@ app.post("/api/auth/google/:role", googleLoginLimiter, async (req, res) => {
 
   try {
     await connectToMongoDB();
-    if (!await isGoogleAccountAllowed(role, email)) {
+    if (!await isEmailAccountAllowed(role, email)) {
       return res.status(403).json({
         success: false,
         message: `This Google account is not authorized for ${role} access.`
