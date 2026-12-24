@@ -97,7 +97,10 @@ async function requestSupabaseAuth(path, payload) {
 }
 
 async function sendEmailOtp(email) {
-  await requestSupabaseAuth("otp", { email, create_user: true });
+  await requestSupabaseAuth("otp", {
+    email,
+    create_user: false
+  });
 }
 
 async function verifyEmailOtp(email, token) {
