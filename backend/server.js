@@ -1796,8 +1796,12 @@ app.post("/api/turf-bookings/confirm", turfCheckoutLimiter, async (req, res) => 
   if (whatsappResult.status === "rejected") {
     const deliveryError = whatsappResult.reason;
     console.error("Turf booking QR WhatsApp delivery failed:", {
+      step: deliveryError instanceof Error ? deliveryError.whatsappStep : undefined,
       status: deliveryError instanceof Error ? deliveryError.status : undefined,
       providerCode: deliveryError instanceof Error ? deliveryError.providerCode : undefined,
+      providerSubcode: deliveryError instanceof Error ? deliveryError.providerSubcode : undefined,
+      providerType: deliveryError instanceof Error ? deliveryError.providerType : undefined,
+      providerMessage: deliveryError instanceof Error ? deliveryError.providerMessage : undefined,
       code: deliveryError instanceof Error ? deliveryError.code : undefined
     });
   }

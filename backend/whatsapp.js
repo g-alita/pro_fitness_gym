@@ -32,6 +32,28 @@ function getTurfBookingWhatsAppConfig() {
   return { ...credentials, templateName, templateLanguage };
 }
 
+function getWhatsAppProviderError(error) {
+  if (!error || typeof error !== "object") return {};
+  const rawCode = error.code;
+  const rawSubcode = error.error_subcode;
+  const rawMessage = error.message;
+  return {
+    providerCode: typeof rawCode === "number" || typeof rawCode === "string" ? rawCode : undefined,
+    providerSubcode: typeof rawSubcode === "number" || typeof rawSubcode === "string"
+      ? rawSubcode
+      : undefined,
+    providerType: typeof error.type === "string" ? error.type.slice(0, 100) : undefined,
+    providerMessage: typeof rawMessage === "string"
+      ? rawMessage
+        .replace(/[\r\n\t]+/g, " ")
+        .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[redacted email]")
+        .replace(/\+?\d[\d\s().-]{8,}\d/g, "[redacted number]")
+        .slice(0, 300)
+        .trim()
+      : undefined
+  };
+}
+
 function isWhatsAppConfigured() {
   return Boolean(getWhatsAppConfig());
 }
@@ -128,6 +150,7 @@ async function sendTurfBookingConfirmation(phone, booking, qrImage) {
   } catch {
     const error = new Error("Unable to upload the turf pass to WhatsApp.");
     error.code = "WHATSAPP_MEDIA_NETWORK_ERROR";
+    error.whatsappStep = "media_upload";
     throw error;
   }
 
@@ -135,7 +158,8 @@ async function sendTurfBookingConfirmation(phone, booking, qrImage) {
   if (!uploadResponse.ok || typeof uploadResult.id !== "string") {
     const error = new Error("WhatsApp rejected the turf pass image upload.");
     error.status = uploadResponse.status;
-    error.providerCode = uploadResult.error?.code;
+    error.whatsappStep = "media_upload";
+    Object.assign(error, getWhatsAppProviderError(uploadResult.error));
     throw error;
   }
 
@@ -179,6 +203,7 @@ async function sendTurfBookingConfirmation(phone, booking, qrImage) {
   } catch {
     const error = new Error("Unable to send the turf pass with WhatsApp.");
     error.code = "WHATSAPP_MESSAGE_NETWORK_ERROR";
+    error.whatsappStep = "message_send";
     throw error;
   }
 
@@ -186,7 +211,8 @@ async function sendTurfBookingConfirmation(phone, booking, qrImage) {
   if (!messageResponse.ok) {
     const error = new Error("WhatsApp rejected the turf booking message.");
     error.status = messageResponse.status;
-    error.providerCode = messageResult.error?.code;
+    error.whatsappStep = "message_send";
+    Object.assign(error, getWhatsAppProviderError(messageResult.error));
     throw error;
   }
   return messageResult;
