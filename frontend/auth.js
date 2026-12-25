@@ -1,5 +1,16 @@
 // Authentication and Navigation State Management
 
+(() => {
+    if (typeof performance.getEntriesByType !== "function") return;
+    const navigation = performance.getEntriesByType("navigation")[0];
+    if (navigation?.type !== "reload") return;
+    try {
+        sessionStorage.removeItem("proFitnessTurfBooking");
+    } catch (error) {
+        console.error("Unable to clear temporary turf booking details after refresh:", error);
+    }
+})();
+
 function updateNavbar() {
     const userLoggedIn = localStorage.getItem('userLoggedIn') === 'true';
     const adminLoggedIn = localStorage.getItem('adminLoggedIn') === 'true';

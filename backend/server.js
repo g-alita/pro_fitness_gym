@@ -1222,6 +1222,10 @@ const turfBookingSchema = new mongoose.Schema({
   eventName: { type: String, trim: true, maxlength: 100, default: "" },
   participants: { type: Number, required: true, min: 2, max: 100 },
   notes: { type: String, maxlength: 500, default: "" },
+  selectedSlotTimings: [{
+    date: { type: String, required: true },
+    time: { type: String, required: true }
+  }],
   slots: [{
     date: { type: String, required: true },
     time: { type: String, required: true },
@@ -1288,13 +1292,13 @@ if (hasFrontend) {
 
 const TURF_SLOT_PRICES = Object.freeze({
   "6:00 AM": 900,
-  "7:00 AM": 900,
-  "8:00 AM": 900,
+  "7:15 AM": 900,
+  "8:30 AM": 900,
   "4:00 PM": 900,
-  "5:00 PM": 1200,
-  "6:00 PM": 1200,
-  "7:00 PM": 1200,
-  "8:00 PM": 1200
+  "5:15 PM": 1200,
+  "6:30 PM": 1200,
+  "7:45 PM": 1200,
+  "9:00 PM": 1200
 });
 const TURF_TOURNAMENT_SLOT_PRICES = Object.freeze({
   "6:00 AM - 12:00 PM": 6000,
@@ -1370,9 +1374,16 @@ function turfSlotsOverlap(firstType, firstTime, secondType, secondTime) {
     second.startMinutes < first.endMinutes);
 }
 
+function getTurfBookingSlots(booking) {
+  if (Array.isArray(booking.selectedSlotTimings) && booking.selectedSlotTimings.length) {
+    return booking.selectedSlotTimings;
+  }
+  return Array.isArray(booking.slots) ? booking.slots : [];
+}
+
 function getTurfSlotAvailability(type, date, time, bookings, todayKey, nowMinutes) {
   const booked = bookings.some((booking) =>
-    Array.isArray(booking.slots) && booking.slots.some((slot) =>
+    getTurfBookingSlots(booking).some((slot) =>
       slot.date === date && turfSlotsOverlap(type, time, booking.type, slot.time)
     )
   );
@@ -1437,7 +1448,7 @@ app.get("/api/turf/slots", async (req, res) => {
     const bookings = await TurfBooking.find({
       bookingStatus: { $in: ["confirmed", "pending_payment"] },
       "slots.date": { $gte: startDate, $lte: endDate }
-    }).select("type slots").lean();
+    }).select("type slots selectedSlotTimings").lean();
     const indiaNow = getIndiaDateParts();
     const todayKey = `${indiaNow.year}-${indiaNow.month}-${indiaNow.day}`;
     const nowMinutes = Number(indiaNow.hour) * 60 + Number(indiaNow.minute);
@@ -1570,10 +1581,10 @@ async function findBookedTurfSlotConflicts(booking) {
   const activeBookings = await TurfBooking.find({
     bookingStatus: { $in: ["confirmed", "pending_payment"] },
     "slots.date": { $in: dates }
-  }).select("type slots").lean();
+  }).select("type slots selectedSlotTimings").lean();
   return booking.slots.filter((candidate) =>
     activeBookings.some((existing) =>
-      Array.isArray(existing.slots) && existing.slots.some((slot) =>
+      getTurfBookingSlots(existing).some((slot) =>
         slot.date === candidate.date &&
         turfSlotsOverlap(booking.type, candidate.time, existing.type, slot.time)
       )
@@ -1722,6 +1733,7 @@ app.post("/api/turf-bookings/confirm", turfCheckoutLimiter, async (req, res) => 
   try {
     savedBooking = await TurfBooking.create({
       ...booking,
+      selectedSlotTimings: booking.slots.map(({ date, time }) => ({ date, time })),
       bookingId,
       gateway: "manual",
       providerOrderId: bookingId,
@@ -2081,6 +2093,7 @@ app.post("/api/turf-bookings/checkout", turfCheckoutLimiter, async (req, res) =>
 
     await TurfBooking.create({
       ...booking,
+      selectedSlotTimings: booking.slots.map(({ date, time }) => ({ date, time })),
       bookingId,
       gateway,
       providerOrderId,
@@ -2970,4 +2983,9 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app, connectToMongoDB };
+module.exports = {
+  app,
+  connectToMongoDB,
+  getTurfSlotAvailability,
+  turfSlotsOverlap
+};

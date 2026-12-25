@@ -10,8 +10,9 @@ const optionalFields = [...customerForm.querySelectorAll('[name="eventName"]')];
 let storedBooking = null;
 try {
   storedBooking = sessionStorage.getItem("proFitnessTurfBooking");
+  sessionStorage.removeItem("proFitnessTurfBooking");
 } catch (error) {
-  console.error("Unable to read saved turf booking details:", error);
+  console.error("Unable to read or clear saved turf booking details:", error);
 }
 
 const indianCurrency = new Intl.NumberFormat("en-IN", {

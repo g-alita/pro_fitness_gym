@@ -15,6 +15,11 @@ const slotHelp = document.getElementById("slot-help");
 const priceGuide = document.getElementById("price-guide");
 const turfRulesList = document.getElementById("turf-rules-list");
 const heroPhotoPlaceholder = document.getElementById("hero-photo-placeholder");
+const individualBookingDialog = document.getElementById("individual-booking-dialog");
+const individualBookingForm = document.getElementById("individual-booking-form");
+const individualSelectedSlots = document.getElementById("individual-selected-slots");
+const individualEstimatedPrice = document.getElementById("individual-estimated-price");
+const individualDialogMessage = document.getElementById("individual-dialog-message");
 const turfSlides = [
   { src: "photos/truf.jpeg", position: "center 62%" },
   { src: "photos/turf-2.jpg", position: "center" },
@@ -23,8 +28,8 @@ const turfSlides = [
 const regularTimeSlots = ["6:00 AM", "7:15 AM", "8:30 AM", "4:00 PM", "5:15 PM", "6:30 PM", "7:45 PM", "9:00 PM"];
 const tournamentTimeSlots = ["6:00 AM - 12:00 PM", "3:00 PM - 11:00 PM"];
 const regularSlotPrices = new Map([
-  ["6:00 AM", 900], ["7:00 AM", 900], ["8:00 AM", 900], ["4:00 PM", 900],
-  ["5:00 PM", 1200], ["6:00 PM", 1200], ["7:00 PM", 1200], ["8:00 PM", 1200]
+  ["6:00 AM", 900], ["7:15 AM", 900], ["8:30 AM", 900], ["4:00 PM", 900],
+  ["5:15 PM", 1200], ["6:30 PM", 1200], ["7:45 PM", 1200], ["9:00 PM", 1200]
 ]);
 const tournamentSlotPrices = new Map([
   ["6:00 AM - 12:00 PM", 6000],
@@ -64,6 +69,13 @@ const bookingStorageKey = "proFitnessTurfBooking";
 let availabilityLoading = true;
 let availabilityError = "";
 let availabilityRequestId = 0;
+let individualRequestSlots = [];
+
+try {
+  sessionStorage.removeItem(bookingStorageKey);
+} catch (error) {
+  console.error("Unable to clear the previous turf booking draft:", error);
+}
 
 function getSelectedBookingType() {
   return bookingForm.querySelector('input[name="bookingType"]:checked').value;
@@ -79,39 +91,6 @@ function getPriceForSlot(time, type = getSelectedBookingType()) {
 
 function getMinimumBookingDate(type = getSelectedBookingType()) {
   return type === "Tournament" ? addDaysToDateKey(todayKey, 7) : todayKey;
-}
-
-function restoreBookingDraft() {
-  try {
-    const savedBooking = JSON.parse(sessionStorage.getItem(bookingStorageKey) || "null");
-    if (!savedBooking || !["Group", "Tournament"].includes(savedBooking.type) ||
-        !Array.isArray(savedBooking.slots)) return;
-    const savedTimeSlots = getTimeSlotsForType(savedBooking.type);
-    const bookingTypeInput = bookingForm.querySelector(
-      `input[name="bookingType"][value="${savedBooking.type}"]`
-    );
-    if (!bookingTypeInput) return;
-    bookingTypeInput.checked = true;
-    document.querySelectorAll(".type-option").forEach((option) => {
-      option.classList.toggle("is-selected", option.querySelector("input").checked);
-    });
-    let firstSelectedDate = null;
-    savedBooking.slots.forEach((slot) => {
-      if (!slot || typeof slot.date !== "string" ||
-          !/^\d{4}-\d{2}-\d{2}$/.test(slot.date) ||
-          !savedTimeSlots.includes(slot.time)) return;
-      const daySlots = selectedSlots.get(slot.date) || new Set();
-      daySlots.add(slot.time);
-      selectedSlots.set(slot.date, daySlots);
-      if (!firstSelectedDate || slot.date < firstSelectedDate) firstSelectedDate = slot.date;
-    });
-    if (firstSelectedDate) {
-      selectedDate = new Date(`${firstSelectedDate}T00:00:00`);
-      displayedMonth = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
-    }
-  } catch (error) {
-    console.error("Unable to restore the saved turf booking:", error);
-  }
 }
 
 function saveBookingDraft() {
@@ -146,8 +125,6 @@ function saveBookingDraft() {
     return false;
   }
 }
-
-restoreBookingDraft();
 
 function showTurfView(index) {
   activeView = index;
@@ -223,6 +200,7 @@ function renderBookingTypeInformation() {
   const submitButton = bookingForm.querySelector('button[type="submit"]');
   const rules = [
     "Please arrive 15 mins before your slot.",
+    "Each session is 60 minutes long, including warm-up and cooldown.",
     "Only available slots can be selected. Booked slots are marked Booked, and dates with no available slots are unavailable.",
     "Please bring your own shoes, towel and water bottle."
   ];
@@ -244,8 +222,8 @@ function renderBookingTypeInformation() {
       "Session prices are ₹900 for 6:00 AM–4:00 PM starts and ₹1,200 from 5:00 PM onwards."
     );
     if (type === "Individual") {
-      rules.push("Email your Individual booking inquiry; staff will handle the slot manually and confirm it with you.");
-      slotHelp.textContent = "Select an available session; your Individual request will open in your email app.";
+      rules.push("Submit an Individual booking inquiry; staff will review availability and confirm it by email.");
+      slotHelp.textContent = "Select an available session, then add your contact details in the booking dialog.";
       submitButton.innerHTML = '<i class="far fa-envelope" aria-hidden="true"></i> Email booking inquiry';
     } else {
       rules.push("Select up to 100 sessions for a Group booking.");
@@ -553,6 +531,84 @@ renderTimeSlots();
 loadAvailabilityForMonth();
 window.addEventListener("focus", () => loadAvailabilityForMonth());
 
+function formatTurfDate(dateKey) {
+  return new Date(`${dateKey}T00:00:00`).toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric"
+  });
+}
+
+function openIndividualBookingDialog(slots) {
+  individualRequestSlots = slots;
+  individualSelectedSlots.replaceChildren();
+  const estimatedTotal = slots.reduce((total, slot) => {
+    const price = getPriceForSlot(slot.time, "Individual");
+    const item = document.createElement("li");
+    const details = document.createElement("span");
+    const priceLabel = document.createElement("strong");
+    details.textContent = `${formatTurfDate(slot.date)} · ${slot.time}`;
+    priceLabel.textContent = indianCurrency.format(price);
+    item.append(details, priceLabel);
+    individualSelectedSlots.appendChild(item);
+    return total + price;
+  }, 0);
+
+  individualEstimatedPrice.textContent = indianCurrency.format(estimatedTotal);
+  individualDialogMessage.textContent = "";
+  individualBookingForm.reset();
+  individualBookingDialog.showModal();
+}
+
+document.getElementById("close-individual-dialog").addEventListener("click", () => {
+  individualBookingDialog.close();
+});
+
+individualBookingForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const nameField = document.getElementById("individual-name");
+  const name = nameField.value.trim();
+  nameField.setCustomValidity(name.length >= 2 ? "" : "Enter a name with at least 2 characters.");
+  if (!individualBookingForm.reportValidity()) return;
+
+  const formData = new FormData(individualBookingForm);
+  const email = String(formData.get("email") || "").trim();
+  const phone = String(formData.get("phone") || "").trim();
+  const eventName = String(formData.get("eventName") || "").trim();
+  const participants = String(formData.get("participants") || "").trim();
+  const notes = String(formData.get("notes") || "").trim();
+  const estimatedTotal = individualRequestSlots.reduce(
+    (total, slot) => total + getPriceForSlot(slot.time, "Individual"),
+    0
+  );
+  const requestedSlots = individualRequestSlots.map((slot) =>
+    `${formatTurfDate(slot.date)} · ${slot.time} — ${indianCurrency.format(getPriceForSlot(slot.time, "Individual"))}`
+  ).join("\n");
+  const body = [
+    "Hello Pro Fitness,",
+    "",
+    "I would like to request an Individual turf booking.",
+    "",
+    `Name: ${name}`,
+    `Email: ${email}`,
+    `WhatsApp number: ${phone}`,
+    ...(eventName ? [`Event / team name: ${eventName}`] : []),
+    `Participants: ${participants}`,
+    "Requested slots:",
+    requestedSlots,
+    `Estimated slot price (GST and service charges not included): ${indianCurrency.format(estimatedTotal)}`,
+    ...(notes ? [`Notes: ${notes}`] : []),
+    "",
+    "Please confirm availability and final booking details."
+  ].join("\n");
+  const subject = encodeURIComponent("Pro Fitness Individual turf booking request");
+  individualDialogMessage.textContent =
+    "Opening your email app. Your booking is not confirmed until the turf team replies.";
+  window.location.href =
+    `mailto:profitnessgym26@gmail.com?subject=${subject}&body=${encodeURIComponent(body)}`;
+});
+
 bookingForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   bookingMessage.textContent = "";
@@ -577,30 +633,15 @@ bookingForm.addEventListener("submit", async (event) => {
       )
       .map((time) => ({ date, time })));
 
-  if (selectedType !== "Individual") {
-    if (slots.length > 100) {
-      bookingMessage.textContent = "Group and tournament checkout supports up to 100 selected slots per booking.";
-      return;
-    }
-    if (!saveBookingDraft()) return;
-    window.location.href = "turf-booking-details.html";
+  if (selectedType === "Individual") {
+    openIndividualBookingDialog(slots);
     return;
   }
 
-  const bookingDetails = [...selectedSlots.entries()]
-    .sort(([firstDate], [secondDate]) => firstDate.localeCompare(secondDate))
-    .map(([dateKey, times]) => {
-      const date = new Date(`${dateKey}T00:00:00`).toLocaleDateString(undefined, { dateStyle: "long" });
-      const orderedTimes = [...times].sort((first, second) =>
-        getTimeSlotsForType(selectedType).indexOf(first) - getTimeSlotsForType(selectedType).indexOf(second)
-      );
-      return `${date}: ${orderedTimes.join(", ")}`;
-    })
-    .join("\n");
-  const subject = encodeURIComponent("Pro Fitness Turf booking request");
-  const body = encodeURIComponent(
-    `Hello Pro Fitness,\n\nI would like to request a turf booking.\n\nType: ${selectedType}\nRequested slots:\n${bookingDetails}\n\nPlease confirm availability and booking details.`
-  );
-  bookingMessage.textContent = "Opening your email app to send this request. Your booking is not confirmed until the team replies.";
-  window.location.href = `mailto:profitnessgym26@gmail.com?subject=${subject}&body=${body}`;
+  if (slots.length > 100) {
+    bookingMessage.textContent = "Group and tournament checkout supports up to 100 selected slots per booking.";
+    return;
+  }
+  if (!saveBookingDraft()) return;
+  window.location.href = "turf-booking-details.html";
 });

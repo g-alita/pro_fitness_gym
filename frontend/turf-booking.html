@@ -54,7 +54,7 @@
           <p class="eyebrow">YOUR NEXT MATCH STARTS HERE</p>
           <h2>Book your turf time</h2>
         </div>
-        <p class="location"><i class="fas fa-map-marker-alt" aria-hidden="true"></i> Indralok Tower, Hazaribagh</p>
+        <p class="location"><i class="fas fa-map-marker-alt" aria-hidden="true"></i> Indralok Tower Rooftop, Hazaribagh</p>
       </div>
 
       <form class="booking-card" id="booking-form">
@@ -118,6 +118,57 @@
       </form>
     </section>
   </main>
+
+  <dialog class="individual-booking-dialog" id="individual-booking-dialog" aria-labelledby="individual-dialog-title">
+    <form class="individual-booking-form" id="individual-booking-form" novalidate>
+      <button class="dialog-close-button" id="close-individual-dialog" type="button" aria-label="Close booking form">
+        <i class="fas fa-times" aria-hidden="true"></i>
+      </button>
+      <p class="eyebrow">INDIVIDUAL TURF REQUEST</p>
+      <h2 id="individual-dialog-title">Your booking details</h2>
+      <p class="dialog-description">Share your contact details and we’ll email your request to the turf team.</p>
+      <div class="individual-selected-slots">
+        <h3>Selected slots</h3>
+        <ul id="individual-selected-slots"></ul>
+        <p class="individual-estimate">
+          <span>Estimated slot price</span>
+          <strong id="individual-estimated-price"></strong>
+        </p>
+        <p class="estimate-note">Estimate includes slot prices only. GST and service charges are not included.</p>
+      </div>
+      <label for="individual-name">
+        <span>Your name <span class="required-mark" aria-hidden="true">*</span></span>
+        <input id="individual-name" name="name" type="text" autocomplete="name" minlength="2" maxlength="120" required>
+      </label>
+      <label for="individual-email">
+        <span>Email address <span class="required-mark" aria-hidden="true">*</span></span>
+        <input id="individual-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+      </label>
+      <label for="individual-phone">
+        <span>WhatsApp number <span class="required-mark" aria-hidden="true">*</span></span>
+        <input id="individual-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel"
+          pattern="(\+91)?[6-9][0-9]{9}" minlength="10" maxlength="13" placeholder="9876543210" required>
+        <small>Enter one 10-digit Indian number. Add +91 once if needed.</small>
+      </label>
+      <label for="individual-event-name">
+        <span>Event / team name <span class="optional-label">(optional)</span></span>
+        <input id="individual-event-name" name="eventName" type="text" minlength="2" maxlength="100">
+      </label>
+      <label for="individual-participants">
+        <span>Number of participants <span class="required-mark" aria-hidden="true">*</span></span>
+        <input id="individual-participants" name="participants" type="number" min="1" max="100" step="1" value="1" required>
+      </label>
+      <label for="individual-notes">
+        <span>Notes <span class="optional-label">(optional)</span></span>
+        <textarea id="individual-notes" name="notes" rows="3" maxlength="500"
+          placeholder="Anything else we should know?"></textarea>
+      </label>
+      <button class="confirm-button" type="submit">
+        <i class="far fa-envelope" aria-hidden="true"></i> Prepare email request
+      </button>
+      <p class="individual-dialog-message" id="individual-dialog-message" role="status" aria-live="polite"></p>
+    </form>
+  </dialog>
 
   <footer class="site-footer">© 2026 Pro Fitness Gym. All rights reserved.</footer>
   <script src="api-config.js"></script>

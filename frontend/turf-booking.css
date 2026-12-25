@@ -575,6 +575,156 @@ body > header {
   text-align: center;
 }
 
+.individual-booking-dialog {
+  width: min(560px, calc(100% - 32px));
+  max-height: min(90vh, 820px);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid #d5deeb;
+  border-radius: 16px;
+  color: var(--turf-ink);
+  box-shadow: 0 24px 80px rgba(3, 17, 40, 0.35);
+}
+
+.individual-booking-dialog::backdrop {
+  background: rgba(3, 17, 40, 0.68);
+}
+
+.individual-booking-form {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  padding: 24px;
+}
+
+.individual-booking-form h2,
+.individual-selected-slots h3 {
+  margin: 0;
+  font-family: Poppins, sans-serif;
+}
+
+.individual-booking-form h2 {
+  color: var(--turf-ink);
+  font-size: 1.45rem;
+}
+
+.individual-booking-form .eyebrow {
+  margin: 0;
+}
+
+.dialog-description,
+.estimate-note {
+  margin: 0;
+  color: var(--turf-muted);
+  font-size: 0.9rem;
+}
+
+.dialog-close-button {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 1px solid var(--turf-line);
+  border-radius: 50%;
+  background: white;
+  color: var(--turf-ink);
+  cursor: pointer;
+}
+
+.individual-selected-slots {
+  padding: 14px;
+  border: 1px solid #d8e1ee;
+  border-radius: 10px;
+  background: #f7f9fc;
+}
+
+.individual-selected-slots h3 {
+  font-size: 1rem;
+}
+
+.individual-selected-slots ul {
+  display: grid;
+  gap: 7px;
+  max-height: 150px;
+  margin: 10px 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.individual-selected-slots li,
+.individual-estimate {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+}
+
+.individual-selected-slots li strong,
+.individual-estimate strong {
+  white-space: nowrap;
+}
+
+.individual-estimate {
+  padding-top: 10px;
+  border-top: 1px solid #c9d7e9;
+  font-weight: 700;
+}
+
+.estimate-note {
+  margin-top: 5px;
+  font-size: 0.82rem;
+}
+
+.individual-booking-form > label {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+}
+
+.individual-booking-form input,
+.individual-booking-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid var(--turf-line);
+  border-radius: 8px;
+  color: var(--turf-ink);
+  font: inherit;
+}
+
+.individual-booking-form input:focus,
+.individual-booking-form textarea:focus {
+  border-color: var(--turf-blue);
+  outline: 2px solid rgba(8, 118, 249, 0.15);
+}
+
+.individual-booking-form small,
+.optional-label {
+  color: var(--turf-muted);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.individual-booking-form textarea {
+  resize: vertical;
+}
+
+.individual-dialog-message {
+  min-height: 1.3em;
+  margin: 0;
+  color: #9c2c2c;
+  text-align: center;
+}
+
+.individual-booking-dialog :focus-visible {
+  outline: 2px solid var(--turf-navy);
+  outline-offset: 2px;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
