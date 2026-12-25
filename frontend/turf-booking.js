@@ -612,20 +612,14 @@ individualBookingForm.addEventListener("submit", (event) => {
 bookingForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   bookingMessage.textContent = "";
-  const refreshed = await loadAvailabilityForMonth();
-  if (!refreshed || availabilityError) {
-    bookingMessage.textContent = "Current availability could not be verified. Please try again.";
-    return;
-  }
-
+  const selectedType = bookingForm.querySelector('input[name="bookingType"]:checked').value;
   const hasSelectedSlots = [...selectedSlots.values()].some((daySlots) => daySlots.size > 0);
   if (!hasSelectedSlots) {
     bookingMessage.textContent = "Please select at least one time slot to continue.";
     return;
   }
 
-  const selectedType = bookingForm.querySelector('input[name="bookingType"]:checked').value;
-  const slots = [...selectedSlots.entries()]
+  const getSelectedSlots = () => [...selectedSlots.entries()]
     .sort(([firstDate], [secondDate]) => firstDate.localeCompare(secondDate))
     .flatMap(([date, times]) => [...times]
       .sort((first, second) =>
@@ -634,9 +628,23 @@ bookingForm.addEventListener("submit", async (event) => {
       .map((time) => ({ date, time })));
 
   if (selectedType === "Individual") {
-    openIndividualBookingDialog(slots);
+    openIndividualBookingDialog(getSelectedSlots());
     return;
   }
+
+  const refreshed = await loadAvailabilityForMonth();
+  if (!refreshed || availabilityError) {
+    bookingMessage.textContent = "Current availability could not be verified. Please try again.";
+    return;
+  }
+
+  const hasAvailableSelection = [...selectedSlots.values()].some((daySlots) => daySlots.size > 0);
+  if (!hasAvailableSelection) {
+    bookingMessage.textContent = "Please select at least one time slot to continue.";
+    return;
+  }
+
+  const slots = getSelectedSlots();
 
   if (slots.length > 100) {
     bookingMessage.textContent = "Group and tournament checkout supports up to 100 selected slots per booking.";
