@@ -571,7 +571,7 @@ document.getElementById("close-individual-dialog").addEventListener("click", () 
   individualBookingDialog.close();
 });
 
-individualBookingForm.addEventListener("submit", (event) => {
+individualBookingForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const nameField = document.getElementById("individual-name");
   const name = nameField.value.trim();
@@ -608,31 +608,52 @@ individualBookingForm.addEventListener("submit", (event) => {
     "",
     "Please confirm availability and final booking details."
   ].join("\n");
-  const gmailComposeUrl = new URL("https://mail.google.com/mail/");
-  gmailComposeUrl.search = new URLSearchParams({
-    view: "cm",
-    fs: "1",
-    to: "profitnessgym26@gmail.com",
-    su: "Pro Fitness Individual turf booking request",
-    body
-  }).toString();
-  const gmailWindow = window.open(gmailComposeUrl.toString(), "_blank");
-  if (!gmailWindow) {
+  if (body.length > 2000) {
     individualDialogMessage.classList.remove("is-success");
-    individualDialogMessage.replaceChildren("Your browser blocked the Gmail draft. ");
-    const gmailLink = document.createElement("a");
-    gmailLink.href = gmailComposeUrl.toString();
-    gmailLink.target = "_blank";
-    gmailLink.rel = "noopener noreferrer";
-    gmailLink.textContent = "Open Gmail draft";
-    individualDialogMessage.appendChild(gmailLink);
+    individualDialogMessage.textContent =
+      "This request is too long to send. Please reduce the number of selected slots or shorten your notes.";
     return;
   }
 
-  gmailWindow.opener = null;
-  individualDialogMessage.classList.add("is-success");
-  individualDialogMessage.textContent =
-    "Gmail draft opened with your selected slots and details. Review it and send it.";
+  const submitButton = individualBookingForm.querySelector('button[type="submit"]');
+  const originalButtonMarkup = submitButton.innerHTML;
+  submitButton.disabled = true;
+  submitButton.textContent = "Sending inquiry…";
+  individualDialogMessage.classList.remove("is-success");
+  individualDialogMessage.textContent = "Sending your inquiry…";
+
+  let emailSent = false;
+  try {
+    const response = await window.proFitnessApiFetch(window.PRO_FITNESS_API_ROUTES.contact, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name,
+        phone,
+        fitnessGoal: "Individual turf booking",
+        message: body,
+        membershipPlan: ""
+      })
+    });
+    const result = await response.json();
+    if (!response.ok || result.success !== true) {
+      throw new Error(result.message || "Unable to send your inquiry right now. Please try again.");
+    }
+
+    emailSent = true;
+    individualDialogMessage.classList.add("is-success");
+    individualDialogMessage.textContent = "Email sent successfully. We’ll contact you soon.";
+    window.setTimeout(() => window.location.reload(), 2500);
+  } catch (error) {
+    console.error("Individual turf inquiry email failed:", error);
+    individualDialogMessage.textContent = error.message ||
+      "Unable to send your inquiry right now. Please try again.";
+  } finally {
+    if (!emailSent) {
+      submitButton.disabled = false;
+      submitButton.innerHTML = originalButtonMarkup;
+    }
+  }
 });
 
 bookingForm.addEventListener("submit", async (event) => {
