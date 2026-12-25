@@ -35,6 +35,7 @@ const ADMIN_EMAIL_COLLECTION_NAME = "admin mail";
 const USER_EMAIL_COLLECTION_NAME = "user mail";
 const USER_PHONE_COLLECTION_NAME = "user number";
 const STAFF_EMAIL_COLLECTION_NAME = "staff mail";
+const EMAIL_ALLOWLIST_FIELDS = Object.freeze(["MAIL", "mail", "EMAIL", "email"]);
 const STAFF_EMAIL_COLLECTIONS = Object.freeze({
   trainer: "trainer mail",
   receptionist: "receptionist mail",
@@ -172,8 +173,12 @@ function getGymDatabase() {
 }
 
 async function isEmailInAllowlist(collectionName, email) {
-  return Boolean(await getGymDatabase().collection(collectionName).findOne({
-    MAIL: new RegExp(`^${escapeRegex(email)}$`, "i")
+  const emailPattern = new RegExp(`^${escapeRegex(email.trim())}$`, "i");
+  const query = {
+    $or: EMAIL_ALLOWLIST_FIELDS.map((field) => ({ [field]: emailPattern }))
+  };
+  return Boolean(await getGymDatabase().collection(collectionName).findOne(query, {
+    projection: { _id: 1 }
   }));
 }
 
