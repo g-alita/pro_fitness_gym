@@ -40,6 +40,7 @@
         localStorage.removeItem("staffLoggedIn");
         localStorage.removeItem("staffEmail");
         localStorage.removeItem("staffPhone");
+        localStorage.removeItem("staffRole");
         window.location.replace("admin.html");
         return;
       }
@@ -69,6 +70,7 @@
       localStorage.removeItem("staffLoggedIn");
       localStorage.removeItem("staffEmail");
       localStorage.removeItem("staffPhone");
+      localStorage.removeItem("staffRole");
       window.location.replace("gym.html");
     } catch (error) {
       console.error(`Google ${role} sign-in failed:`, error);
@@ -106,6 +108,7 @@
       localStorage.removeItem("staffLoggedIn");
       localStorage.removeItem("staffEmail");
       localStorage.removeItem("staffPhone");
+      localStorage.removeItem("staffRole");
       window.location.replace("admin.html");
     } catch (error) {
       console.error("Google admin sign-in failed:", error);

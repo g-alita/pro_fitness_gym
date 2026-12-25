@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#073f91">
+  <title>Turf Operations | Pro Fitness Gym</title>
+  <link rel="stylesheet" href="gym.css">
+  <link rel="stylesheet" href="turf-dashboard.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+</head>
+
+<body class="turf-dashboard-page">
+  <header class="turf-dashboard-header">
+    <nav>
+      <a class="turf-brand" href="gym.html" aria-label="Pro Fitness Gym home">
+        <img src="photos/logo.png" alt="Pro Fitness Gym">
+      </a>
+      <button class="hamburger" type="button" aria-label="Open navigation menu" aria-expanded="false">
+        <i class="fas fa-bars" aria-hidden="true"></i>
+      </button>
+      <div class="nav-links">
+        <a href="gym.html"><i class="fas fa-home" aria-hidden="true"></i> Home</a>
+        <a href="teams.html"><i class="fas fa-users" aria-hidden="true"></i> Our Team</a>
+        <a href="services.html"><i class="fas fa-dumbbell" aria-hidden="true"></i> Services</a>
+        <a href="gallery.html"><i class="fas fa-images" aria-hidden="true"></i> Gallery</a>
+        <a href="contact.html"><i class="fas fa-envelope" aria-hidden="true"></i> Contact</a>
+        <a href="faq.html"><i class="fas fa-question-circle" aria-hidden="true"></i> FAQ</a>
+      </div>
+    </nav>
+  </header>
+
+  <p class="turf-access-status" id="turf-access-status" role="status" aria-live="polite">
+    Checking sign-in...
+  </p>
+  <main class="turf-dashboard" id="turf-dashboard" hidden>
+    <section class="turf-dashboard-heading">
+      <div>
+        <p class="turf-eyebrow">PRO FITNESS · HAZARIBAGH</p>
+        <h1>Turf operations</h1>
+        <p id="turf-role-description">View booked slots and entry verification.</p>
+      </div>
+      <div class="turf-heading-actions">
+        <span class="turf-role-badge" id="turf-role-badge"></span>
+        <button class="turf-button turf-button-secondary" id="scan-qr-button" type="button" hidden>
+          <i class="fas fa-qrcode" aria-hidden="true"></i> Scan entry QR
+        </button>
+        <button class="turf-button turf-logout-button" id="turf-logout" type="button">
+          <i class="fas fa-sign-out-alt" aria-hidden="true"></i> Log out
+        </button>
+      </div>
+    </section>
+
+    <p class="turf-alert" id="turf-alert" role="status" aria-live="polite" hidden></p>
+
+    <section class="turf-scanner-card" id="scanner-card" hidden aria-labelledby="scanner-heading">
+      <div class="turf-scanner-heading">
+        <div>
+          <p class="turf-eyebrow">ENTRY CHECK</p>
+          <h2 id="scanner-heading">Scan booking QR</h2>
+        </div>
+        <button class="turf-icon-button" id="close-scanner" type="button" aria-label="Close QR scanner">
+          <i class="fas fa-times" aria-hidden="true"></i>
+        </button>
+      </div>
+      <video id="qr-video" playsinline muted></video>
+      <p class="turf-muted" id="scanner-status" role="status" aria-live="polite">
+        Allow camera access and scan the customer's QR pass during their booked slot.
+      </p>
+    </section>
+
+    <section class="turf-calendar-card" aria-labelledby="calendar-heading">
+      <div class="turf-calendar-header">
+        <div>
+          <p class="turf-eyebrow">BOOKING SCHEDULE</p>
+          <h2 id="calendar-heading">Calendar</h2>
+        </div>
+        <div class="turf-month-controls">
+          <button class="turf-icon-button" id="previous-month" type="button" aria-label="Previous month">
+            <i class="fas fa-chevron-left" aria-hidden="true"></i>
+          </button>
+          <strong id="calendar-month-label"></strong>
+          <button class="turf-icon-button" id="next-month" type="button" aria-label="Next month">
+            <i class="fas fa-chevron-right" aria-hidden="true"></i>
+          </button>
+          <input id="calendar-date-picker" type="date" aria-label="Choose a calendar date">
+        </div>
+      </div>
+      <div class="turf-calendar-grid" id="calendar-weekdays" aria-hidden="true"></div>
+      <div class="turf-calendar-grid" id="calendar-days" role="grid" aria-label="Turf bookings by date"></div>
+      <div class="turf-calendar-legend">
+        <span><i class="legend-dot has-bookings" aria-hidden="true"></i> Booked slots</span>
+        <span><i class="legend-dot is-verified" aria-hidden="true"></i> Entry verified</span>
+      </div>
+    </section>
+
+    <section class="turf-summary-grid" aria-label="Selected date summary">
+      <article class="turf-summary-card">
+        <span class="summary-icon"><i class="fas fa-calendar-check" aria-hidden="true"></i></span>
+        <div><p>Bookings</p><strong id="summary-bookings">0</strong></div>
+      </article>
+      <article class="turf-summary-card">
+        <span class="summary-icon"><i class="fas fa-futbol" aria-hidden="true"></i></span>
+        <div><p>Confirmed</p><strong id="summary-confirmed">0</strong></div>
+      </article>
+      <article class="turf-summary-card">
+        <span class="summary-icon"><i class="fas fa-check-circle" aria-hidden="true"></i></span>
+        <div><p>Verified slots</p><strong id="summary-verified">0</strong></div>
+      </article>
+      <article class="turf-summary-card">
+        <span class="summary-icon"><i class="fas fa-rupee-sign" aria-hidden="true"></i></span>
+        <div><p>Confirmed value</p><strong id="summary-value">₹0</strong></div>
+      </article>
+    </section>
+
+    <section class="turf-bookings-card" aria-labelledby="bookings-heading">
+      <div class="turf-bookings-heading">
+        <div>
+          <p class="turf-eyebrow">DAILY OPERATIONS</p>
+          <h2 id="bookings-heading">Bookings <span id="selected-date-label"></span></h2>
+        </div>
+        <label class="turf-search">
+          <i class="fas fa-search" aria-hidden="true"></i>
+          <span class="sr-only">Search bookings</span>
+          <input id="booking-search" type="search" placeholder="Search reference or customer">
+        </label>
+      </div>
+      <div class="turf-table-wrap">
+        <table class="turf-bookings-table">
+          <thead>
+            <tr>
+              <th scope="col">Booking reference</th>
+              <th scope="col">Customer</th>
+              <th scope="col">Booking</th>
+              <th scope="col">Session</th>
+              <th scope="col">Participants</th>
+              <th scope="col">Amount</th>
+              <th scope="col">Status</th>
+              <th scope="col">Entry</th>
+            </tr>
+          </thead>
+          <tbody id="booking-rows"></tbody>
+        </table>
+      </div>
+      <p class="turf-empty-state" id="bookings-empty" hidden>No bookings are scheduled for this date.</p>
+      <p class="turf-muted turf-privacy-note" id="turf-privacy-note" hidden>
+        Customer contact details are available to Turf Staff and Admin only.
+      </p>
+    </section>
+  </main>
+
+  <script src="api-config.js"></script>
+  <script src="auth.js"></script>
+  <script src="turf-dashboard.js"></script>
+</body>
+
+</html>

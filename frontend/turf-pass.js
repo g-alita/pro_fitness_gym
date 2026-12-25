@@ -97,4 +97,8 @@ checkInButton.addEventListener("click", async () => {
   }
 });
 
-loadEntryPass();
+if (passToken && /^[a-f0-9]{64}$/.test(passToken)) {
+  window.location.replace(`turf.html#checkInToken=${encodeURIComponent(passToken)}`);
+} else {
+  loadEntryPass();
+}

@@ -9,8 +9,10 @@ window.PRO_FITNESS_API_ROUTES = Object.freeze({
   turfSlots: "/api/turf/slots",
   turfConfirm: "/api/turf-bookings/confirm",
   turfPass: "/api/turf-bookings/pass",
+  turfDashboard: "/api/turf-bookings/dashboard",
   auth: Object.freeze({
     logout: "/api/auth/logout",
+    session: "/api/auth/session",
     email: Object.freeze({
       userRequestCode: "/api/auth/email/user/request-code",
       userVerifyCode: "/api/auth/email/user/verify-code",

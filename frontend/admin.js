@@ -1032,7 +1032,8 @@ async function logout() {
     console.error("Unable to end admin session:", error);
     showStatus("Could not confirm sign-out with the server. You will be redirected.", "error");
   }
-  ["adminLoggedIn", "adminEmail", "adminPhone"].forEach((key) => localStorage.removeItem(key));
+  ["adminLoggedIn", "adminEmail", "adminPhone", "staffRole"]
+    .forEach((key) => localStorage.removeItem(key));
   window.location.replace("/gym.html");
 }
 

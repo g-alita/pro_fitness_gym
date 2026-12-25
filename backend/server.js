@@ -35,6 +35,12 @@ const ADMIN_EMAIL_COLLECTION_NAME = "admin mail";
 const USER_EMAIL_COLLECTION_NAME = "user mail";
 const USER_PHONE_COLLECTION_NAME = "user number";
 const STAFF_EMAIL_COLLECTION_NAME = "staff mail";
+const STAFF_EMAIL_COLLECTIONS = Object.freeze({
+  trainer: "trainer mail",
+  receptionist: "receptionist mail",
+  "turf-staff": "turf staff mail"
+});
+const STAFF_ROLES = Object.freeze(Object.keys(STAFF_EMAIL_COLLECTIONS));
 const STAFF_ALLOWLIST_COLLECTION_NAME = "staff_allowlist";
 const USER_PHONE_AUTHENTICATOR_COLLECTION_NAME = "user_phone_authenticators";
 const PHONE_LOGIN_OTP_COLLECTION_NAME = "phone_login_otps";
@@ -81,6 +87,7 @@ const ADMIN_HIDDEN_COLLECTIONS = new Set([
   USER_EMAIL_OTP_COLLECTION_NAME,
   ADMIN_EMAIL_OTP_COLLECTION_NAME,
   STAFF_EMAIL_COLLECTION_NAME,
+  ...Object.values(STAFF_EMAIL_COLLECTIONS),
   STAFF_ALLOWLIST_COLLECTION_NAME
 ]);
 const ADMIN_DATASET_LABELS = {
@@ -165,13 +172,22 @@ async function isEmailInAllowlist(collectionName, email) {
   }));
 }
 
-async function isEmailAccountAllowed(role, email) {
+function getStaffEmailCollectionName(staffRole) {
+  return Object.prototype.hasOwnProperty.call(STAFF_EMAIL_COLLECTIONS, staffRole)
+    ? STAFF_EMAIL_COLLECTIONS[staffRole]
+    : null;
+}
+
+async function isEmailAccountAllowed(role, email, staffRole) {
+  if (role === "staff") {
+    const collectionName = getStaffEmailCollectionName(staffRole);
+    return collectionName ? isEmailInAllowlist(collectionName, email) : false;
+  }
   const collectionName = {
     user: USER_EMAIL_COLLECTION_NAME,
-    admin: ADMIN_EMAIL_COLLECTION_NAME,
-    staff: STAFF_EMAIL_COLLECTION_NAME
+    admin: ADMIN_EMAIL_COLLECTION_NAME
   }[role];
-  return isEmailInAllowlist(collectionName, email);
+  return collectionName ? isEmailInAllowlist(collectionName, email) : false;
 }
 
 async function isUserPhoneAllowlisted(phone) {
@@ -249,11 +265,12 @@ function base64UrlEncode(value) {
     .replace(/\//g, "_");
 }
 
-function createAuthToken(email, role, phone) {
+function createAuthToken(email, role, phone, staffRole) {
   const payload = base64UrlEncode(JSON.stringify({
     email,
     role,
     ...(phone ? { phone } : {}),
+    ...(staffRole ? { staffRole } : {}),
     expiresAt: Date.now() + 8 * 60 * 60 * 1000
   }));
   const signature = crypto.createHmac("sha256", authSessionSecret).update(payload).digest("base64url");
@@ -279,19 +296,27 @@ function readAuthToken(req) {
     const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
     const hasEmail = typeof data.email === "string" && data.email.length > 0;
     const hasRolePhone = ["admin", "user", "staff"].includes(data.role) && isValidIndianMobile(data.phone);
+    const hasValidStaffRole = data.role === "staff" && STAFF_ROLES.includes(data.staffRole);
     if ((!hasEmail && !hasRolePhone) || !["user", "admin", "staff"].includes(data.role) ||
+        (data.role === "staff" && !hasValidStaffRole) ||
+        (data.role !== "staff" && data.staffRole !== undefined) ||
         typeof data.expiresAt !== "number" || data.expiresAt <= Date.now()) {
       return null;
     }
-    return { email: data.email || null, role: data.role, phone: data.phone || null };
+    return {
+      email: data.email || null,
+      role: data.role,
+      phone: data.phone || null,
+      staffRole: data.staffRole || null
+    };
   } catch {
     return null;
   }
 }
 
-function setAuthSession(req, res, email, role, phone) {
+function setAuthSession(req, res, email, role, phone, staffRole) {
   const crossOriginFrontend = Boolean(process.env.FRONTEND_ORIGIN);
-  res.cookie("pro_fitness_session", createAuthToken(email, role, phone), {
+  res.cookie("pro_fitness_session", createAuthToken(email, role, phone, staffRole), {
     httpOnly: true,
     secure: req.secure || process.env.NODE_ENV === "production" || crossOriginFrontend,
     sameSite: crossOriginFrontend ? "none" : "lax",
@@ -350,16 +375,26 @@ async function isAuthorizedUserSession(session) {
 }
 
 async function isAuthorizedStaffSession(session) {
-  if (!session || session.role !== "staff") return false;
-  if (session.email) {
-    const email = session.email.toLowerCase();
-    return (await isEmailInAllowlist(STAFF_EMAIL_COLLECTION_NAME, email)) ||
-      Boolean(await StaffAllowlist.exists({
-        email,
-        enabled: { $ne: false }
-      }));
-  }
-  return Boolean(session.phone && await isStaffPhoneAllowlisted(session.phone));
+  if (!session || session.role !== "staff" || !session.email ||
+      !getStaffEmailCollectionName(session.staffRole)) return false;
+  return isEmailAccountAllowed("staff", session.email.toLowerCase(), session.staffRole);
+}
+
+async function isAuthorizedSession(session) {
+  if (session?.role === "admin") return isAuthorizedAdminSession(session);
+  if (session?.role === "user") return isAuthorizedUserSession(session);
+  if (session?.role === "staff") return isAuthorizedStaffSession(session);
+  return false;
+}
+
+async function isAuthorizedTurfVerifierSession(session) {
+  if (session?.role === "admin") return isAuthorizedAdminSession(session);
+  return hasTurfVerifierRole(session) && isAuthorizedStaffSession(session);
+}
+
+function hasTurfVerifierRole(session) {
+  return session?.role === "admin" ||
+    (session?.role === "staff" && session.staffRole === "turf-staff");
 }
 
 const passwordResetRequestLimiter = rateLimit({
@@ -463,6 +498,18 @@ app.use(async (req, res, next) => {
   const isStaffSessionApi = req.path === "/api/staff/session";
   const isTurfPassCheckInApi = req.path === "/api/staff/turf-bookings/check-in";
 
+  if (session && (isStaffPage || isStaffSessionApi || isTurfPassCheckInApi)) {
+    try {
+      await connectToMongoDB();
+    } catch (error) {
+      console.error("Staff request could not connect to MongoDB:", error.message);
+      return res.status(503).json({
+        success: false,
+        message: "Staff access is temporarily unavailable."
+      });
+    }
+  }
+
   if (isAdminPage && !(await isAuthorizedAdminSession(session))) {
     return res.redirect("/signin-admin.html");
   }
@@ -491,8 +538,19 @@ app.use(async (req, res, next) => {
   if (isStaffSessionApi && !(await isAuthorizedStaffSession(session))) {
     return res.status(401).json({ success: false, message: "Staff sign-in is required." });
   }
-  if (isTurfPassCheckInApi && !(await isAuthorizedStaffSession(session))) {
-    return res.status(401).json({ success: false, message: "Staff sign-in is required." });
+  if (isTurfPassCheckInApi) {
+    if (!session) {
+      return res.status(401).json({
+        success: false,
+        message: "Turf staff sign-in is required to verify entry passes."
+      });
+    }
+    if (!(await isAuthorizedTurfVerifierSession(session))) {
+      return res.status(403).json({
+        success: false,
+        message: "Turf staff sign-in is required to verify entry passes."
+      });
+    }
   }
   req.authSession = session;
   next();
@@ -514,21 +572,53 @@ app.get("/api/staff/session", async (req, res) => {
   res.json({
     success: true,
     email: req.authSession.email,
-    phone: req.authSession.phone
+    phone: req.authSession.phone,
+    staffRole: req.authSession.staffRole
   });
+});
+
+app.get("/api/auth/session", async (req, res) => {
+  if (!req.authSession) {
+    return res.status(401).json({ success: false, message: "Sign-in is required." });
+  }
+  try {
+    await connectToMongoDB();
+    if (!(await isAuthorizedSession(req.authSession))) {
+      return res.status(401).json({ success: false, message: "Sign-in is required." });
+    }
+    return res.json({
+      success: true,
+      role: req.authSession.role,
+      staffRole: req.authSession.staffRole || null,
+      email: req.authSession.email || null
+    });
+  } catch (error) {
+    console.error("Unable to validate the current account session:", error.message);
+    return res.status(503).json({
+      success: false,
+      message: "Unable to verify sign-in right now."
+    });
+  }
 });
 
 function createEmailOtpRequestHandler(accountType) {
   return async (req, res) => {
     const { email } = req.body || {};
+    const staffRole = accountType === "staff" ? req.body?.staffRole : undefined;
     if (!isValidEmail(email)) {
       return res.status(400).json({ success: false, message: "Enter a valid email address." });
+    }
+    if (accountType === "staff" && !STAFF_ROLES.includes(staffRole)) {
+      return res.status(400).json({
+        success: false,
+        message: "Choose Trainer, Receptionist, or Turf Staff before signing in."
+      });
     }
 
     const normalizedEmail = email.trim().toLowerCase();
     try {
       await connectToMongoDB();
-      if (!await isEmailAccountAllowed(accountType, normalizedEmail)) {
+      if (!await isEmailAccountAllowed(accountType, normalizedEmail, staffRole)) {
         return res.json({
           success: true,
           message: "If the email belongs to an authorized account, a sign-in code will be sent."
@@ -561,17 +651,24 @@ function createEmailOtpRequestHandler(accountType) {
 function createEmailOtpVerifyHandler(accountType) {
   return async (req, res) => {
     const { email, code } = req.body || {};
+    const staffRole = accountType === "staff" ? req.body?.staffRole : undefined;
     if (!isValidEmail(email) || typeof code !== "string" || !/^\d{6}$/.test(code)) {
       return res.status(400).json({
         success: false,
         message: "Enter a valid email address and six-digit sign-in code."
       });
     }
+    if (accountType === "staff" && !STAFF_ROLES.includes(staffRole)) {
+      return res.status(400).json({
+        success: false,
+        message: "Choose Trainer, Receptionist, or Turf Staff before signing in."
+      });
+    }
 
     const normalizedEmail = email.trim().toLowerCase();
     try {
       await connectToMongoDB();
-      if (!await isEmailAccountAllowed(accountType, normalizedEmail)) {
+      if (!await isEmailAccountAllowed(accountType, normalizedEmail, staffRole)) {
         return res.status(401).json({
           success: false,
           message: "The email or sign-in code is incorrect or expired."
@@ -581,15 +678,19 @@ function createEmailOtpVerifyHandler(accountType) {
       const { user } = await verifyEmailOtp(normalizedEmail, code);
       const verifiedEmail = user?.email?.trim().toLowerCase();
       if (verifiedEmail !== normalizedEmail ||
-          !await isEmailAccountAllowed(accountType, normalizedEmail)) {
+          !await isEmailAccountAllowed(accountType, normalizedEmail, staffRole)) {
         return res.status(401).json({
           success: false,
           message: "The email or sign-in code is incorrect or expired."
         });
       }
 
-      setAuthSession(req, res, normalizedEmail, accountType);
-      res.json({ success: true, email: normalizedEmail });
+      setAuthSession(req, res, normalizedEmail, accountType, null, staffRole);
+      res.json({
+        success: true,
+        email: normalizedEmail,
+        ...(staffRole ? { staffRole } : {})
+      });
     } catch (error) {
       const invalidCode = [400, 401, 403, 422].includes(error.status);
       console.error(
@@ -668,6 +769,12 @@ async function getPhoneOtpCollection() {
 
 app.post("/api/auth/phone/:role/request-code", phoneOtpRequestLimiter, async (req, res) => {
   const { role } = req.params;
+  if (role === "staff") {
+    return res.status(403).json({
+      success: false,
+      message: "Staff accounts must sign in with their allowlisted email address."
+    });
+  }
   const phone = normalizeIndianMobile(req.body && req.body.phone);
   if (!["user", "admin", "staff"].includes(role) || !phone) {
     return res.status(400).json({
@@ -743,6 +850,12 @@ app.post("/api/auth/phone/:role/request-code", phoneOtpRequestLimiter, async (re
 
 app.post("/api/auth/phone/:role/verify-code", phoneOtpVerifyLimiter, async (req, res) => {
   const { role } = req.params;
+  if (role === "staff") {
+    return res.status(403).json({
+      success: false,
+      message: "Staff accounts must sign in with their allowlisted email address."
+    });
+  }
   const phone = normalizeIndianMobile(req.body && req.body.phone);
   const code = req.body && req.body.code;
   if (!["user", "admin", "staff"].includes(role) || !phone || typeof code !== "string" || !/^\d{6}$/.test(code)) {
@@ -931,6 +1044,12 @@ app.post("/api/auth/google/:role", googleLoginLimiter, async (req, res) => {
   const { role } = req.params;
   const clientId = process.env.GOOGLE_CLIENT_ID;
 
+  if (role === "staff") {
+    return res.status(403).json({
+      success: false,
+      message: "Staff accounts must sign in with their allowlisted email address."
+    });
+  }
   if (!clientId) {
     return res.status(503).json({
       success: false,
@@ -1049,12 +1168,30 @@ app.post("/api/auth/google/:role", googleLoginLimiter, async (req, res) => {
 
 // ===== MongoDB Connection =====
 let mongoConnectionPromise;
+let staffEmailAllowlistsReady = false;
 mongoose.connection.on("disconnected", () => {
   mongoConnectionPromise = null;
+  staffEmailAllowlistsReady = false;
 });
 
+async function ensureStaffEmailAllowlistCollections() {
+  if (staffEmailAllowlistsReady) return;
+  const gymDatabase = getGymDatabase();
+  for (const collectionName of Object.values(STAFF_EMAIL_COLLECTIONS)) {
+    try {
+      await gymDatabase.createCollection(collectionName);
+    } catch (error) {
+      if (error.code !== 48) throw error;
+    }
+  }
+  staffEmailAllowlistsReady = true;
+}
+
 async function connectToMongoDB() {
-  if (mongoose.connection.readyState === 1) return;
+  if (mongoose.connection.readyState === 1) {
+    await ensureStaffEmailAllowlistCollections();
+    return;
+  }
   if (!mongoConnectionPromise) {
     if (!process.env.MONGO_URI) {
       throw new Error("MONGO_URI is not configured.");
@@ -1062,6 +1199,7 @@ async function connectToMongoDB() {
     mongoConnectionPromise = mongoose.connect(process.env.MONGO_URI)
       .then(async () => {
         console.log("✅ Connected to MongoDB Atlas");
+        await ensureStaffEmailAllowlistCollections();
         try {
           await Enquiry.createCollection();
         } catch (error) {
@@ -1237,12 +1375,22 @@ const turfBookingSchema = new mongoose.Schema({
   amountInPaise: { type: Number, required: true, min: 1 },
   paymentId: { type: String, default: "" },
   qrTokenHash: { type: String, default: undefined },
+  qrVerificationKeyEncrypted: { type: String, default: undefined },
+  qrVerificationProofHash: { type: String, default: undefined },
+  passExpiresAt: { type: Date, default: undefined },
   emailDeliveryStatus: { type: String, enum: ["pending", "sent", "failed"], default: "pending" },
   whatsappDeliveryStatus: { type: String, enum: ["pending", "sent", "failed"], default: "pending" },
-  checkedInAt: { type: Date, default: null }
+  checkedInAt: { type: Date, default: null },
+  checkedInSlots: [{
+    date: { type: String, required: true },
+    time: { type: String, required: true },
+    checkedInAt: { type: Date, required: true },
+    verifiedBy: { type: String, default: "" }
+  }]
 }, { timestamps: true, collection: "turf_bookings" });
 turfBookingSchema.index({ qrTokenHash: 1 }, { unique: true, sparse: true });
 turfBookingSchema.index({ bookingStatus: 1, "slots.date": 1 });
+turfBookingSchema.index({ "selectedSlotTimings.date": 1 });
 const TurfBooking = gymDatabaseConnection.model("TurfBooking", turfBookingSchema);
 
 // ===== Static File Serving =====
@@ -1269,6 +1417,9 @@ if (hasFrontend) {
   );
   app.get("/turf-booking", (req, res) =>
     res.sendFile(path.join(FRONTEND_DIR, "turf-booking.html"))
+  );
+  app.get("/turf", (req, res) =>
+    res.sendFile(path.join(FRONTEND_DIR, "turf.html"))
   );
   app.get("/admin", (req, res) =>
     res.sendFile(path.join(FRONTEND_DIR, "admin.html"))
@@ -1364,6 +1515,37 @@ function getTurfSlotInterval(type, time) {
   return startMinutes === null || endMinutes === null
     ? null
     : { startMinutes, endMinutes };
+}
+
+function getTurfSlotWindow(date, type, time) {
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date || "");
+  const interval = getTurfSlotInterval(type, time);
+  if (!dateMatch || !interval) return null;
+  const [, year, month, day] = dateMatch;
+  const utcMidnight = Date.UTC(Number(year), Number(month) - 1, Number(day));
+  if (new Date(utcMidnight).toISOString().slice(0, 10) !== date) return null;
+  const indiaOffsetMs = 330 * 60 * 1000;
+  return {
+    startAt: new Date(utcMidnight + interval.startMinutes * 60 * 1000 - indiaOffsetMs),
+    endAt: new Date(utcMidnight + interval.endMinutes * 60 * 1000 - indiaOffsetMs)
+  };
+}
+
+function getActiveTurfBookingSlot(booking, now = new Date()) {
+  const slots = Array.isArray(booking.slots) && booking.slots.length
+    ? booking.slots
+    : booking.selectedSlotTimings || [];
+  return slots.find((slot) => {
+    const window = getTurfSlotWindow(slot.date, booking.type, slot.time);
+    return window && now >= window.startAt && now < window.endAt;
+  }) || null;
+}
+
+function getTurfBookingExpiry(slots, type) {
+  return slots
+    .map((slot) => getTurfSlotWindow(slot.date, type, slot.time)?.endAt)
+    .filter(Boolean)
+    .reduce((latest, endAt) => endAt > latest ? endAt : latest, new Date(0));
 }
 
 function turfSlotsOverlap(firstType, firstTime, secondType, secondTime) {
@@ -1644,8 +1826,8 @@ function createTurfPassUrl(token) {
       configuredBaseUrl.username || configuredBaseUrl.password) {
     throw new Error("APP_BASE_URL must be an HTTP(S) URL without credentials.");
   }
-  const passUrl = new URL("/turf-pass.html", configuredBaseUrl);
-  passUrl.searchParams.set("token", token);
+  const passUrl = new URL("/turf.html", configuredBaseUrl);
+  passUrl.hash = `checkInToken=${encodeURIComponent(token)}`;
   return passUrl.toString();
 }
 
@@ -1674,6 +1856,69 @@ function formatTurfBookingSlots(slots) {
 function getTurfPassTokenHash(token) {
   if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) return null;
   return crypto.createHash("sha256").update(token).digest("hex");
+}
+
+function getTurfPassVerificationProofHash(token, verificationKey) {
+  return crypto.createHmac("sha256", verificationKey)
+    .update(`pro-fitness-turf-pass:${token}`)
+    .digest("hex");
+}
+
+function encryptTurfPassVerificationKey(verificationKey) {
+  const encryptionKey = crypto.createHash("sha256").update(authSessionSecret).digest();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", encryptionKey, iv);
+  cipher.setAAD(Buffer.from("pro-fitness-turf-verification-key"));
+  const encrypted = Buffer.concat([cipher.update(verificationKey), cipher.final()]);
+  return [
+    iv.toString("base64url"),
+    cipher.getAuthTag().toString("base64url"),
+    encrypted.toString("base64url")
+  ].join(".");
+}
+
+function decryptTurfPassVerificationKey(encryptedKey) {
+  if (typeof encryptedKey !== "string") {
+    throw new Error("The stored turf pass verification key is invalid.");
+  }
+  const parts = encryptedKey.split(".");
+  if (parts.length !== 3 || parts.some((part) => !/^[A-Za-z0-9_-]+$/.test(part))) {
+    throw new Error("The stored turf pass verification key is invalid.");
+  }
+  const [iv, authTag, encrypted] = parts.map((part) => Buffer.from(part, "base64url"));
+  if (iv.length !== 12 || authTag.length !== 16) {
+    throw new Error("The stored turf pass verification key is invalid.");
+  }
+  const encryptionKey = crypto.createHash("sha256").update(authSessionSecret).digest();
+  const decipher = crypto.createDecipheriv("aes-256-gcm", encryptionKey, iv);
+  decipher.setAAD(Buffer.from("pro-fitness-turf-verification-key"));
+  decipher.setAuthTag(authTag);
+  const verificationKey = Buffer.concat([decipher.update(encrypted), decipher.final()]);
+  if (verificationKey.length !== 32) {
+    throw new Error("The stored turf pass verification key is invalid.");
+  }
+  return verificationKey;
+}
+
+function createTurfPassVerificationData(token) {
+  const verificationKey = crypto.randomBytes(32);
+  return {
+    qrVerificationKeyEncrypted: encryptTurfPassVerificationKey(verificationKey),
+    qrVerificationProofHash: getTurfPassVerificationProofHash(token, verificationKey)
+  };
+}
+
+function isTurfPassVerificationValid(token, encryptedKey, storedProofHash) {
+  if (typeof storedProofHash !== "string" || !/^[a-f0-9]{64}$/.test(storedProofHash)) {
+    return false;
+  }
+  const verificationKey = decryptTurfPassVerificationKey(encryptedKey);
+  const actual = Buffer.from(
+    getTurfPassVerificationProofHash(token, verificationKey),
+    "hex"
+  );
+  const expected = Buffer.from(storedProofHash, "hex");
+  return crypto.timingSafeEqual(actual, expected);
 }
 
 app.post("/api/turf-bookings/confirm", turfCheckoutLimiter, async (req, res) => {
@@ -1718,8 +1963,12 @@ app.post("/api/turf-bookings/confirm", turfCheckoutLimiter, async (req, res) => 
   const passToken = crypto.randomBytes(32).toString("hex");
   const qrTokenHash = crypto.createHash("sha256").update(passToken).digest("hex");
   const totalAmount = formatTurfAmount(booking.amountInPaise);
+  let qrVerificationData;
+  let passExpiresAt;
   let passUrl;
   try {
+    qrVerificationData = createTurfPassVerificationData(passToken);
+    passExpiresAt = getTurfBookingExpiry(booking.slots, booking.type);
     passUrl = createTurfPassUrl(passToken);
   } catch (error) {
     console.error("Unable to create turf entry pass:", error.message);
@@ -1740,6 +1989,8 @@ app.post("/api/turf-bookings/confirm", turfCheckoutLimiter, async (req, res) => 
       paymentStatus: "not_required",
       bookingStatus: "confirmed",
       qrTokenHash,
+      ...qrVerificationData,
+      passExpiresAt,
       emailDeliveryStatus: "pending",
       whatsappDeliveryStatus: "pending"
     });
@@ -1764,7 +2015,15 @@ app.post("/api/turf-bookings/confirm", turfCheckoutLimiter, async (req, res) => 
     try {
       const cancellation = await TurfBooking.updateOne(
         { _id: savedBooking._id, bookingStatus: "confirmed" },
-        { $set: { bookingStatus: "cancelled" }, $unset: { qrTokenHash: 1 } }
+        {
+          $set: { bookingStatus: "cancelled" },
+          $unset: {
+            qrTokenHash: 1,
+            qrVerificationKeyEncrypted: 1,
+            qrVerificationProofHash: 1,
+            passExpiresAt: 1
+          }
+        }
       );
       if (cancellation.matchedCount !== 1) {
         console.error("Unable to release turf slot after QR generation failed:", {
@@ -1799,8 +2058,7 @@ app.post("/api/turf-bookings/confirm", turfCheckoutLimiter, async (req, res) => 
     `Final amount: ${totalAmount}`,
     "",
     "The online payment gateway is not active yet; this confirmation did not collect payment.",
-    "Your entry QR pass is attached and is also available on WhatsApp.",
-    passUrl
+    "Your entry QR pass is attached and is also available on WhatsApp."
   ].join("\n");
 
   const [emailResult, whatsappResult] = await Promise.allSettled([
@@ -1873,6 +2131,144 @@ app.post("/api/turf-bookings/confirm", turfCheckoutLimiter, async (req, res) => 
   });
 });
 
+app.get("/api/turf-bookings/dashboard", async (req, res) => {
+  const date = typeof req.query.date === "string" ? req.query.date : null;
+  const month = typeof req.query.month === "string"
+    ? req.query.month
+    : date?.slice(0, 7);
+  const monthMatch = /^(\d{4})-(\d{2})$/.exec(month || "");
+  const parsedMonth = monthMatch
+    ? new Date(Date.UTC(Number(monthMatch[1]), Number(monthMatch[2]) - 1, 1))
+    : null;
+  const parsedDate = date ? new Date(`${date}T00:00:00.000Z`) : null;
+  if (!parsedMonth || !monthMatch || Number(monthMatch[2]) < 1 ||
+      Number(monthMatch[2]) > 12 ||
+      (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+        !parsedDate || parsedDate.toISOString().slice(0, 10) !== date ||
+        !date.startsWith(`${month}-`)))) {
+    return res.status(400).json({ success: false, message: "Choose a valid calendar month and date." });
+  }
+  const monthStart = `${month}-01`;
+  const monthEnd = new Date(Date.UTC(
+    Number(monthMatch[1]),
+    Number(monthMatch[2]),
+    1
+  )).toISOString().slice(0, 10);
+
+  try {
+    if (!req.authSession) {
+      return res.status(401).json({ success: false, message: "Sign-in is required." });
+    }
+    await connectToMongoDB();
+    const session = req.authSession;
+    if (!(await isAuthorizedSession(session))) {
+      return res.status(401).json({ success: false, message: "Sign-in is required." });
+    }
+
+    const query = {
+      $or: [
+        { "slots.date": { $gte: monthStart, $lt: monthEnd } },
+        { "selectedSlotTimings.date": { $gte: monthStart, $lt: monthEnd } }
+      ]
+    };
+    if (session.role === "user") {
+      if (session.email) query.email = session.email.toLowerCase();
+      else if (session.phone) query.phone = session.phone;
+      else return res.status(401).json({ success: false, message: "Sign-in is required." });
+    }
+
+    const records = await TurfBooking.find(query)
+      .select("bookingId bookingStatus paymentStatus type name email phone eventName participants slots selectedSlotTimings subtotalInPaise platformFeeInPaise platformFeeGstInPaise amountInPaise notes whatsappConsent checkedInAt checkedInSlots emailDeliveryStatus whatsappDeliveryStatus createdAt")
+      .sort({ createdAt: -1 })
+      .lean();
+    const canVerify = session.role === "admin" ||
+      (session.role === "staff" && session.staffRole === "turf-staff");
+    const canViewCustomerDetails = session.role === "user" || canVerify;
+    const calendar = {};
+    const bookings = records.map((booking) => {
+      const allSlots = Array.isArray(booking.slots) && booking.slots.length
+        ? booking.slots
+        : booking.selectedSlotTimings || [];
+      const daySlots = allSlots
+        .filter((slot) => slot.date >= monthStart && slot.date < monthEnd)
+        .map((slot) => ({
+          date: slot.date,
+          time: slot.time,
+          price: slot.price || 0,
+          checkedIn: (booking.checkedInSlots || []).some((checkedInSlot) =>
+            checkedInSlot.date === slot.date && checkedInSlot.time === slot.time
+          ) || Boolean(booking.checkedInAt && !(booking.checkedInSlots || []).length)
+        }));
+      for (const slot of daySlots) {
+        calendar[slot.date] ||= { bookings: 0, confirmed: 0, verifiedSlots: 0 };
+        if (booking.bookingStatus === "confirmed") {
+          calendar[slot.date].verifiedSlots += Number(slot.checkedIn);
+        }
+      }
+      for (const slotDate of new Set(daySlots.map((slot) => slot.date))) {
+        if (["confirmed", "pending_payment"].includes(booking.bookingStatus)) {
+          calendar[slotDate].bookings += 1;
+        }
+        if (booking.bookingStatus === "confirmed") calendar[slotDate].confirmed += 1;
+      }
+      return {
+        bookingId: booking.bookingId,
+        status: booking.bookingStatus || "pending_payment",
+        paymentStatus: booking.paymentStatus || "payment_pending",
+        type: booking.type,
+        eventName: booking.eventName || "",
+        participants: booking.participants,
+        amountInPaise: booking.amountInPaise || 0,
+        details: {
+          subtotalInPaise: booking.subtotalInPaise || 0,
+          platformFeeInPaise: booking.platformFeeInPaise || 0,
+          platformFeeGstInPaise: booking.platformFeeGstInPaise || 0,
+          emailDeliveryStatus: booking.emailDeliveryStatus || "unknown",
+          whatsappDeliveryStatus: booking.whatsappDeliveryStatus || "unknown",
+          createdAt: booking.createdAt || null,
+          ...(canViewCustomerDetails ? {
+            notes: booking.notes || "",
+            whatsappConsent: Boolean(booking.whatsappConsent)
+          } : {})
+        },
+        slots: daySlots,
+        ...(canViewCustomerDetails ? {
+          customer: {
+            name: booking.name,
+            email: booking.email,
+            phone: booking.phone
+          }
+        } : {})
+      };
+    });
+    const confirmed = bookings.filter((booking) => booking.status === "confirmed");
+    return res.json({
+      success: true,
+      date,
+      month,
+      calendar,
+      role: session.role,
+      staffRole: session.staffRole || null,
+      permissions: { canVerify, canViewCustomerDetails },
+      summary: {
+        totalBookings: bookings.length,
+        confirmedBookings: confirmed.length,
+        verifiedSlots: bookings.reduce((count, booking) =>
+          count + booking.slots.filter((slot) => slot.checkedIn).length, 0
+        ),
+        confirmedAmountInPaise: confirmed.reduce((sum, booking) => sum + booking.amountInPaise, 0)
+      },
+      bookings
+    });
+  } catch (error) {
+    console.error("Turf booking dashboard load failed:", error.message);
+    return res.status(503).json({
+      success: false,
+      message: "Unable to load turf bookings right now."
+    });
+  }
+});
+
 app.get("/api/turf-bookings/pass", turfPassLimiter, async (req, res) => {
   const qrTokenHash = getTurfPassTokenHash(req.query.token);
   if (!qrTokenHash) {
@@ -1880,7 +2276,7 @@ app.get("/api/turf-bookings/pass", turfPassLimiter, async (req, res) => {
   }
   try {
     const booking = await TurfBooking.findOne({ qrTokenHash })
-      .select("bookingId bookingStatus type eventName participants slots checkedInAt")
+      .select("bookingId bookingStatus type eventName participants slots selectedSlotTimings checkedInAt checkedInSlots passExpiresAt")
       .lean();
     if (!booking || booking.bookingStatus !== "confirmed") {
       return res.status(404).json({ success: false, message: "This turf entry pass is invalid." });
@@ -1891,26 +2287,40 @@ app.get("/api/turf-bookings/pass", turfPassLimiter, async (req, res) => {
       type: booking.type,
       eventName: booking.eventName,
       participants: booking.participants,
-      slots: booking.slots.map(({ date, time }) => ({ date, time }))
+      slots: (booking.slots?.length ? booking.slots : booking.selectedSlotTimings || [])
+        .map(({ date, time }) => ({ date, time }))
     };
-    const indiaNow = getIndiaDateParts();
-    const today = `${indiaNow.year}-${indiaNow.month}-${indiaNow.day}`;
-    const todaysSlots = booking.slots.filter((slot) => slot.date === today);
-    if (!todaysSlots.length) {
+    const now = new Date();
+    const activeSlot = getActiveTurfBookingSlot(booking, now);
+    const passExpiresAt = booking.passExpiresAt ||
+      getTurfBookingExpiry(booking.slots?.length ? booking.slots : booking.selectedSlotTimings || [], booking.type);
+    if (now >= passExpiresAt) {
       return res.status(200).json({
         success: true,
         valid: false,
-        status: "not_valid_today",
-        message: "This pass is not valid for entry today.",
+        status: "expired",
+        message: "This entry pass has expired.",
         booking: passBookingDetails
       });
     }
-    if (booking.checkedInAt) {
+    if (!activeSlot) {
+      return res.status(200).json({
+        success: true,
+        valid: false,
+        status: "not_valid_now",
+        message: "This pass is valid only during the exact booked slot.",
+        booking: passBookingDetails
+      });
+    }
+    const slotAlreadyCheckedIn = (booking.checkedInSlots || []).some((slot) =>
+      slot.date === activeSlot.date && slot.time === activeSlot.time
+    ) || Boolean(booking.checkedInAt && !(booking.checkedInSlots || []).length);
+    if (slotAlreadyCheckedIn) {
       return res.status(200).json({
         success: true,
         valid: false,
         status: "already_used",
-        message: "This entry pass has already been used.",
+        message: "This booked slot has already been verified.",
         booking: passBookingDetails
       });
     }
@@ -1935,44 +2345,106 @@ app.post("/api/staff/turf-bookings/check-in", turfPassLimiter, async (req, res) 
   if (!qrTokenHash) {
     return res.status(400).json({ success: false, message: "A valid entry-pass QR is required." });
   }
-
-  const indiaNow = getIndiaDateParts();
-  const today = `${indiaNow.year}-${indiaNow.month}-${indiaNow.day}`;
   try {
-    const checkedInBooking = await TurfBooking.findOneAndUpdate(
-      {
-        qrTokenHash,
-        bookingStatus: "confirmed",
-        checkedInAt: null,
-        slots: { $elemMatch: { date: today } }
-      },
-      { $set: { checkedInAt: new Date() } },
-      { new: true }
-    ).select("bookingId");
-
-    if (checkedInBooking) {
-      return res.json({
-        success: true,
-        checkedIn: true,
-        bookingId: checkedInBooking.bookingId,
-        message: "Entry recorded."
-      });
-    }
-
     const booking = await TurfBooking.findOne({ qrTokenHash })
-      .select("bookingId bookingStatus checkedInAt slots")
+      .select("bookingId bookingStatus type slots selectedSlotTimings checkedInAt checkedInSlots passExpiresAt qrVerificationKeyEncrypted qrVerificationProofHash")
       .lean();
     if (!booking) {
       return res.status(404).json({ success: false, message: "This turf entry pass is invalid." });
     }
-    if (booking.checkedInAt) {
-      return res.status(409).json({ success: false, message: "This entry pass has already been used." });
+    const hasEncryptedVerificationKey = Boolean(booking.qrVerificationKeyEncrypted);
+    const hasVerificationProof = Boolean(booking.qrVerificationProofHash);
+    if (hasEncryptedVerificationKey !== hasVerificationProof ||
+        (hasEncryptedVerificationKey && !isTurfPassVerificationValid(
+          req.body.token,
+          booking.qrVerificationKeyEncrypted,
+          booking.qrVerificationProofHash
+        ))) {
+      return res.status(404).json({ success: false, message: "This turf entry pass is invalid." });
     }
-    if (booking.bookingStatus !== "confirmed" ||
-        !booking.slots.some((slot) => slot.date === today)) {
-      return res.status(409).json({ success: false, message: "This pass is not valid for entry today." });
+    if (booking.bookingStatus !== "confirmed") {
+      return res.status(409).json({ success: false, message: "This booking is not confirmed." });
     }
-    return res.status(409).json({ success: false, message: "This pass could not be checked in. Please retry." });
+
+    const now = new Date();
+    const slots = Array.isArray(booking.slots) && booking.slots.length
+      ? booking.slots
+      : booking.selectedSlotTimings || [];
+    const passExpiresAt = booking.passExpiresAt || getTurfBookingExpiry(slots, booking.type);
+    if (now >= passExpiresAt) {
+      return res.status(410).json({ success: false, message: "This entry pass has expired." });
+    }
+    const activeSlot = getActiveTurfBookingSlot(booking, now);
+    if (!activeSlot) {
+      return res.status(409).json({
+        success: false,
+        message: "This pass can only be verified during the exact booked slot."
+      });
+    }
+
+    const alreadyCheckedIn = (booking.checkedInSlots || []).some((slot) =>
+      slot.date === activeSlot.date && slot.time === activeSlot.time
+    );
+    if (alreadyCheckedIn || (booking.checkedInAt && !(booking.checkedInSlots || []).length)) {
+      return res.status(409).json({
+        success: false,
+        message: "This booked slot has already been verified."
+      });
+    }
+
+    const verifiedAt = new Date();
+    const activeSlotWindow = getTurfSlotWindow(
+      activeSlot.date,
+      booking.type,
+      activeSlot.time
+    );
+    if (!activeSlotWindow || verifiedAt >= activeSlotWindow.endAt || verifiedAt >= passExpiresAt) {
+      return res.status(410).json({ success: false, message: "This entry pass has expired." });
+    }
+    const updateFilter = {
+      _id: booking._id,
+      qrTokenHash,
+      qrVerificationKeyEncrypted: booking.qrVerificationKeyEncrypted
+        ? booking.qrVerificationKeyEncrypted
+        : { $exists: false },
+      qrVerificationProofHash: booking.qrVerificationProofHash
+        ? booking.qrVerificationProofHash
+        : { $exists: false },
+      bookingStatus: "confirmed",
+      checkedInSlots: {
+        $not: { $elemMatch: { date: activeSlot.date, time: activeSlot.time } }
+      }
+    };
+    if (booking.passExpiresAt) updateFilter.passExpiresAt = { $gt: verifiedAt };
+    const checkedInBooking = await TurfBooking.findOneAndUpdate(
+      updateFilter,
+      {
+        $push: {
+          checkedInSlots: {
+            date: activeSlot.date,
+            time: activeSlot.time,
+            checkedInAt: verifiedAt,
+            verifiedBy: req.authSession.email || ""
+          }
+        },
+        $set: { checkedInAt: verifiedAt }
+      },
+      { new: true }
+    ).select("bookingId");
+    if (!checkedInBooking) {
+      return res.status(409).json({
+        success: false,
+        message: "This booked slot has already been verified."
+      });
+    }
+    return res.json({
+      success: true,
+      checkedIn: true,
+      bookingId: checkedInBooking.bookingId,
+      date: activeSlot.date,
+      time: activeSlot.time,
+      message: "Entry verified for this booked slot."
+    });
   } catch (error) {
     console.error("Turf entry check-in failed:", error.message);
     return res.status(503).json({
@@ -2995,7 +3467,13 @@ if (require.main === module) {
 module.exports = {
   app,
   connectToMongoDB,
+  createTurfPassVerificationData,
   formatContactEnquiryEmail,
+  getActiveTurfBookingSlot,
+  getStaffEmailCollectionName,
+  getTurfSlotWindow,
   getTurfSlotAvailability,
+  hasTurfVerifierRole,
+  isTurfPassVerificationValid,
   turfSlotsOverlap
 };

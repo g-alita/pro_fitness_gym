@@ -1,5 +1,9 @@
 .staff-signin-container {
-  max-width: 720px;
+  max-width: 560px;
+}
+
+.staff-signin-container [hidden] {
+  display: none !important;
 }
 
 .staff-signin-brand {
@@ -30,7 +34,43 @@
   text-align: center;
 }
 
-.staff-signin-container .admin-login-panel form {
+.staff-email-signin {
+  width: 100%;
+}
+
+.staff-role-label {
+  margin: 0;
+  color: #173c79;
+  font-weight: 700;
+  text-align: center;
+}
+
+.staff-role-options {
+  display: grid;
+  gap: 12px;
+  margin: 24px 0;
+}
+
+.staff-role-options a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border: 1px solid rgba(53, 189, 242, 0.35);
+  border-radius: 10px;
+  background: #fff;
+  color: #173c79;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.staff-role-options a:hover {
+  background: #edf7ff;
+  transform: translateY(-1px);
+}
+
+.staff-signin-container .staff-email-signin form {
   gap: 12px;
 }
 

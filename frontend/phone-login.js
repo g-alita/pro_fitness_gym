@@ -59,6 +59,7 @@
           localStorage.removeItem('staffLoggedIn');
           localStorage.removeItem('staffEmail');
           localStorage.removeItem('staffPhone');
+          localStorage.removeItem('staffRole');
           localStorage.removeItem('adminEmail');
           localStorage.removeItem('userLoggedIn');
           localStorage.removeItem('userEmail');
@@ -68,6 +69,7 @@
           localStorage.setItem('staffLoggedIn', 'true');
           localStorage.setItem('staffPhone', result.phone);
           localStorage.removeItem('staffEmail');
+          localStorage.removeItem('staffRole');
           localStorage.removeItem('adminLoggedIn');
           localStorage.removeItem('adminEmail');
           localStorage.removeItem('adminPhone');
@@ -82,6 +84,7 @@
           localStorage.removeItem('staffLoggedIn');
           localStorage.removeItem('staffEmail');
           localStorage.removeItem('staffPhone');
+          localStorage.removeItem('staffRole');
           localStorage.removeItem('adminLoggedIn');
           localStorage.removeItem('adminEmail');
           localStorage.removeItem('adminPhone');

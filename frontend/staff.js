@@ -292,8 +292,11 @@ async function initializeStaffDashboard() {
     } else {
       const response = await window.proFitnessApiFetch("/api/staff/session");
       if (response.status === 401) {
-        ["staffLoggedIn", "staffEmail", "staffPhone"].forEach((key) => localStorage.removeItem(key));
-        window.location.replace("signin-staff.html");
+        const staffRole = localStorage.getItem("staffRole");
+        ["staffLoggedIn", "staffEmail", "staffPhone", "staffRole"]
+          .forEach((key) => localStorage.removeItem(key));
+        const roleQuery = staffRole ? `?role=${encodeURIComponent(staffRole)}` : "";
+        window.location.replace(`signin-staff.html${roleQuery}`);
         return;
       }
       const result = await response.json();
@@ -367,7 +370,8 @@ document.getElementById("staff-logout").addEventListener("click", async () => {
     if (!response.ok || !result.success) {
       throw new Error(result.message || "Unable to sign out.");
     }
-    ["staffLoggedIn", "staffEmail", "staffPhone"].forEach((key) => localStorage.removeItem(key));
+    ["staffLoggedIn", "staffEmail", "staffPhone", "staffRole"]
+      .forEach((key) => localStorage.removeItem(key));
     window.location.replace("signin-staff.html");
   } catch (error) {
     console.error("Staff sign-out failed:", error);

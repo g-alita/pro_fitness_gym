@@ -169,6 +169,28 @@ nav.scrolled img {
   transition: background-color 0.3s ease;
 }
 
+.signin-submenu summary {
+  display: block;
+  padding: 12px 16px;
+  color: var(--brand);
+  cursor: pointer;
+  list-style: none;
+}
+
+.signin-submenu summary::-webkit-details-marker {
+  display: none;
+}
+
+.signin-submenu summary:hover,
+.signin-submenu[open] summary {
+  background-color: rgba(53, 189, 242, 0.1);
+  color: hsl(223 98% 45%);
+}
+
+.signin-submenu-options a {
+  padding-left: 32px;
+}
+
 .signin-dropdown-content a:last-child {
   border-bottom: none;
 }
@@ -715,6 +737,14 @@ footer a:hover {
 
   .signin-dropdown-content a {
     padding: 15px 10px;
+  }
+
+  .signin-submenu summary {
+    padding: 15px 10px;
+  }
+
+  .signin-submenu-options a {
+    padding-left: 30px;
   }
 
   /* Hero */
