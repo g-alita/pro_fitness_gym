@@ -2250,6 +2250,21 @@ app.post("/api/turf-bookings/verify", turfCheckoutLimiter, async (req, res) => {
 });
 
 // ===== API Endpoint for Contact Form =====
+function formatContactEnquiryEmail(enquiry) {
+  if (enquiry.fitnessGoal === "Individual turf booking") return enquiry.message;
+  return [
+    "A new contact form submission was received.",
+    "",
+    `Name: ${enquiry.name}`,
+    `Phone: ${enquiry.phone}`,
+    `Gender: ${enquiry.gender || "Not provided"}`,
+    `Age: ${enquiry.age ?? "Not provided"}`,
+    `Fitness goal: ${enquiry.fitnessGoal}`,
+    ...(enquiry.membershipPlan ? [`Selected membership plan: ${enquiry.membershipPlan}`] : []),
+    `Message: ${enquiry.message || "Not provided"}`
+  ].join("\n");
+}
+
 app.post("/api/contact", contactSubmissionLimiter, async (req, res) => {
   const { name, phone, gender = "", age = null, fitnessGoal, message = "", membershipPlan = "" } = req.body || {};
   if (typeof name !== "string" || !name.trim() || name.trim().length > 120 ||
@@ -2295,21 +2310,15 @@ app.post("/api/contact", contactSubmissionLimiter, async (req, res) => {
     });
   }
 
+  const isIndividualTurfBooking = enquiry.fitnessGoal === "Individual turf booking";
+  const emailText = formatContactEnquiryEmail(enquiry);
   try {
     await sendEmail({
       to: contactEmail,
-      subject: `New gym enquiry from ${enquiry.name}`,
-      text: [
-        "A new contact form submission was received.",
-        "",
-        `Name: ${enquiry.name}`,
-        `Phone: ${enquiry.phone}`,
-        `Gender: ${enquiry.gender || "Not provided"}`,
-        `Age: ${enquiry.age ?? "Not provided"}`,
-        `Fitness goal: ${enquiry.fitnessGoal}`,
-        ...(enquiry.membershipPlan ? [`Selected membership plan: ${enquiry.membershipPlan}`] : []),
-        `Message: ${enquiry.message || "Not provided"}`
-      ].join("\n")
+      subject: isIndividualTurfBooking
+        ? `Individual turf booking request from ${enquiry.name}`
+        : `New gym enquiry from ${enquiry.name}`,
+      text: emailText
     });
 
     res.json({
@@ -2986,6 +2995,7 @@ if (require.main === module) {
 module.exports = {
   app,
   connectToMongoDB,
+  formatContactEnquiryEmail,
   getTurfSlotAvailability,
   turfSlotsOverlap
 };

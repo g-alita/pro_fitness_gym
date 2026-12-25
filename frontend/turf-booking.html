@@ -150,21 +150,12 @@
           pattern="(\+91)?[6-9][0-9]{9}" minlength="10" maxlength="13" placeholder="9876543210" required>
         <small>Enter one 10-digit Indian number. Add +91 once if needed.</small>
       </label>
-      <label for="individual-event-name">
-        <span>Event / team name <span class="optional-label">(optional)</span></span>
-        <input id="individual-event-name" name="eventName" type="text" minlength="2" maxlength="100">
-      </label>
       <label for="individual-participants">
         <span>Number of participants <span class="required-mark" aria-hidden="true">*</span></span>
         <input id="individual-participants" name="participants" type="number" min="1" max="100" step="1" value="1" required>
       </label>
-      <label for="individual-notes">
-        <span>Notes <span class="optional-label">(optional)</span></span>
-        <textarea id="individual-notes" name="notes" rows="3" maxlength="500"
-          placeholder="Anything else we should know?"></textarea>
-      </label>
       <button class="confirm-button" type="submit">
-        <i class="far fa-envelope" aria-hidden="true"></i> Prepare email request
+        <i class="far fa-envelope" aria-hidden="true"></i> Send booking inquiry
       </button>
       <p class="individual-dialog-message" id="individual-dialog-message" role="status" aria-live="polite"></p>
     </form>

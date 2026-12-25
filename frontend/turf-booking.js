@@ -581,9 +581,7 @@ individualBookingForm.addEventListener("submit", async (event) => {
   const formData = new FormData(individualBookingForm);
   const email = String(formData.get("email") || "").trim();
   const phone = String(formData.get("phone") || "").trim();
-  const eventName = String(formData.get("eventName") || "").trim();
   const participants = String(formData.get("participants") || "").trim();
-  const notes = String(formData.get("notes") || "").trim();
   const estimatedTotal = individualRequestSlots.reduce(
     (total, slot) => total + getPriceForSlot(slot.time, "Individual"),
     0
@@ -592,26 +590,20 @@ individualBookingForm.addEventListener("submit", async (event) => {
     `${formatTurfDate(slot.date)} · ${slot.time} — ${indianCurrency.format(getPriceForSlot(slot.time, "Individual"))}`
   ).join("\n");
   const body = [
-    "Hello Pro Fitness,",
-    "",
-    "I would like to request an Individual turf booking.",
-    "",
     `Name: ${name}`,
     `Email: ${email}`,
     `WhatsApp number: ${phone}`,
-    ...(eventName ? [`Event / team name: ${eventName}`] : []),
     `Participants: ${participants}`,
     "Requested slots:",
     requestedSlots,
     `Estimated slot price (GST and service charges not included): ${indianCurrency.format(estimatedTotal)}`,
-    ...(notes ? [`Notes: ${notes}`] : []),
     "",
     "Please confirm availability and final booking details."
   ].join("\n");
   if (body.length > 2000) {
     individualDialogMessage.classList.remove("is-success");
     individualDialogMessage.textContent =
-      "This request is too long to send. Please reduce the number of selected slots or shorten your notes.";
+      "This request is too long to send. Please reduce the number of selected slots.";
     return;
   }
 
