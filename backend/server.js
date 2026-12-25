@@ -1708,15 +1708,8 @@ app.post("/api/turf-bookings/confirm", turfCheckoutLimiter, async (req, res) => 
   const qrTokenHash = crypto.createHash("sha256").update(passToken).digest("hex");
   const totalAmount = formatTurfAmount(booking.amountInPaise);
   let passUrl;
-  let qrCode;
   try {
     passUrl = createTurfPassUrl(passToken);
-    qrCode = await QRCode.toBuffer(passUrl, {
-      type: "png",
-      errorCorrectionLevel: "H",
-      width: 360,
-      margin: 2
-    });
   } catch (error) {
     console.error("Unable to create turf entry pass:", error.message);
     return res.status(503).json({
@@ -1743,6 +1736,36 @@ app.post("/api/turf-bookings/confirm", turfCheckoutLimiter, async (req, res) => 
     return res.status(500).json({
       success: false,
       message: "Unable to confirm this booking right now. Please try again."
+    });
+  }
+
+  let qrCode;
+  try {
+    qrCode = await QRCode.toBuffer(passUrl, {
+      type: "png",
+      errorCorrectionLevel: "H",
+      width: 360,
+      margin: 2
+    });
+  } catch (error) {
+    console.error("Unable to generate QR for saved turf booking:", error.message);
+    try {
+      const cancellation = await TurfBooking.updateOne(
+        { _id: savedBooking._id, bookingStatus: "confirmed" },
+        { $set: { bookingStatus: "cancelled" }, $unset: { qrTokenHash: 1 } }
+      );
+      if (cancellation.matchedCount !== 1) {
+        console.error("Unable to release turf slot after QR generation failed:", {
+          bookingId,
+          matchedCount: cancellation.matchedCount
+        });
+      }
+    } catch (cancelError) {
+      console.error("Unable to release turf slot after QR generation failed:", cancelError.message);
+    }
+    return res.status(503).json({
+      success: false,
+      message: "Unable to prepare the entry pass. The booking could not be completed; please try again."
     });
   }
 
@@ -1779,10 +1802,10 @@ app.post("/api/turf-bookings/confirm", turfCheckoutLimiter, async (req, res) => 
         content_type: "image/png"
       }]
     }),
-    sendTurfBookingConfirmation(booking.phone, {
-      name: booking.name,
-      bookingId,
-      totalAmount
+    sendTurfBookingConfirmation(savedBooking.phone, {
+      name: savedBooking.name,
+      bookingId: savedBooking.bookingId,
+      totalAmount: formatTurfAmount(savedBooking.amountInPaise)
     }, qrCode)
   ]);
   const emailDeliveryStatus = emailResult.status === "fulfilled" ? "sent" : "failed";
