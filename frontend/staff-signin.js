@@ -3,16 +3,22 @@ const STAFF_ROLE_LABELS = Object.freeze({
   receptionist: "Receptionist",
   "turf-staff": "Turf Staff"
 });
+const STAFF_ROLES = Object.keys(STAFF_ROLE_LABELS);
 const staffSignInParams = new URLSearchParams(window.location.search);
 const staffRole = staffSignInParams.get("role");
 const emailForm = document.getElementById("staffEmailForm");
 const emailInput = document.getElementById("staffEmail");
 const emailCodeInput = document.getElementById("staffEmailOtp");
+const emailStep = document.getElementById("staffEmailStep");
+const otpStep = document.getElementById("staffOtpStep");
+const otpEmail = document.getElementById("staffOtpEmail");
 const requestEmailButton = document.getElementById("requestStaffEmailOtp");
 const verifyEmailButton = document.getElementById("verifyStaffEmailOtp");
 const emailStatus = document.getElementById("staffEmailStatus");
+const googleSignInSection = document.getElementById("staffGoogleSignIn");
+let requestedEmail = "";
 
-if (STAFF_ROLE_LABELS[staffRole]) {
+if (STAFF_ROLES.includes(staffRole)) {
   document.getElementById("staffRoleOptions").hidden = true;
   document.getElementById("staffEmailSignIn").hidden = false;
   document.getElementById("staffSigninHeading").textContent =
@@ -20,6 +26,9 @@ if (STAFF_ROLE_LABELS[staffRole]) {
   document.getElementById("staffSigninGuidance").textContent =
     `Use the email address allowlisted for ${STAFF_ROLE_LABELS[staffRole]}.`;
   document.getElementById("staffRoleLabel").textContent = STAFF_ROLE_LABELS[staffRole];
+  googleSignInSection.hidden = false;
+  window.getSafeStaffSignInNextPath = getSafeNextPath;
+  window.initializeGoogleSignIn("staff");
 } else if (staffRole) {
   document.getElementById("staffSigninGuidance").textContent =
     "That staff role is not recognized. Choose one of the available roles.";
@@ -43,9 +52,11 @@ function getSafeNextPath() {
   }
 }
 
+window.getSafeStaffSignInNextPath = getSafeNextPath;
+
 emailForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!STAFF_ROLE_LABELS[staffRole]) return;
+  if (!STAFF_ROLES.includes(staffRole)) return;
   requestEmailButton.disabled = true;
   emailStatus.textContent = "Requesting a sign-in code...";
   try {
@@ -56,8 +67,10 @@ emailForm.addEventListener("submit", async (event) => {
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.message || "Unable to send a sign-in code.");
-    emailCodeInput.hidden = false;
-    verifyEmailButton.hidden = false;
+    requestedEmail = emailInput.value.trim();
+    otpEmail.textContent = requestedEmail;
+    emailStep.hidden = true;
+    otpStep.hidden = false;
     emailCodeInput.focus();
     emailStatus.textContent = result.message;
   } catch (error) {
@@ -68,8 +81,17 @@ emailForm.addEventListener("submit", async (event) => {
   }
 });
 
+document.getElementById("changeStaffEmail").addEventListener("click", () => {
+  otpStep.hidden = true;
+  emailStep.hidden = false;
+  emailCodeInput.value = "";
+  requestedEmail = "";
+  emailStatus.textContent = "";
+  emailInput.focus();
+});
+
 async function verifyStaffEmailCode() {
-  if (!STAFF_ROLE_LABELS[staffRole]) return;
+  if (!STAFF_ROLES.includes(staffRole)) return;
   verifyEmailButton.disabled = true;
   emailStatus.textContent = "Verifying sign-in code...";
   try {
@@ -77,7 +99,7 @@ async function verifyStaffEmailCode() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        email: emailInput.value.trim(),
+        email: requestedEmail,
         code: emailCodeInput.value.trim(),
         staffRole
       })

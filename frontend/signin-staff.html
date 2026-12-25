@@ -31,18 +31,31 @@
     <section class="signin-form admin-signin-form staff-email-signin" id="staffEmailSignIn" hidden>
       <p class="staff-role-label" id="staffRoleLabel"></p>
       <form id="staffEmailForm">
-        <label class="sr-only" for="staffEmail">Staff email address</label>
-        <input id="staffEmail" type="email" placeholder="Staff email address"
-          autocomplete="email" required>
-        <button type="submit" id="requestStaffEmailOtp">SEND SIGN-IN CODE</button>
-        <label class="sr-only" for="staffEmailOtp">Six-digit email sign-in code</label>
-        <input id="staffEmailOtp" type="text" placeholder="6-digit email code"
-          autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}"
-          minlength="6" maxlength="6" hidden>
-        <button type="button" id="verifyStaffEmailOtp" hidden>VERIFY CODE AND SIGN IN</button>
+        <div id="staffEmailStep">
+          <label class="sr-only" for="staffEmail">Staff email address</label>
+          <input id="staffEmail" type="email" placeholder="Staff email address"
+            autocomplete="email" required>
+          <button type="submit" id="requestStaffEmailOtp">SEND SIGN-IN CODE</button>
+        </div>
+        <div id="staffOtpStep" hidden>
+          <p class="staff-otp-recipient">Enter the code sent to <strong id="staffOtpEmail"></strong></p>
+          <label class="sr-only" for="staffEmailOtp">Six-digit email sign-in code</label>
+          <input id="staffEmailOtp" type="text" placeholder="6-digit email code"
+            autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}"
+            minlength="6" maxlength="6">
+          <button type="button" id="verifyStaffEmailOtp">VERIFY CODE AND SIGN IN</button>
+          <button type="button" class="staff-change-email" id="changeStaffEmail">Use a different email</button>
+        </div>
         <p id="staffEmailStatus" class="auth-status" role="status" aria-live="polite"></p>
       </form>
     </section>
+
+    <div class="google-signin-section" id="staffGoogleSignIn" hidden>
+      <div class="auth-divider"><span>OR</span></div>
+      <div id="googleSignInButton" class="google-signin-button"></div>
+      <p id="googleSignInStatus" class="google-signin-status" role="status" aria-live="polite"></p>
+      <p class="staff-signin-guidance">Google accounts must be allowlisted for this staff role.</p>
+    </div>
 
     <div class="links">
       <p><a href="gym.html"><i class="fas fa-home" aria-hidden="true"></i> Back to Home</a></p>
@@ -50,6 +63,7 @@
   </main>
 
   <script src="api-config.js"></script>
+  <script src="google-login.js"></script>
   <script src="staff-signin.js"></script>
 </body>
 

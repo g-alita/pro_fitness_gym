@@ -41,6 +41,11 @@ const STAFF_EMAIL_COLLECTIONS = Object.freeze({
   "turf-staff": "turf staff mail"
 });
 const STAFF_ROLES = Object.freeze(Object.keys(STAFF_EMAIL_COLLECTIONS));
+const STAFF_ROLE_LABELS = Object.freeze({
+  trainer: "Trainer",
+  receptionist: "Receptionist",
+  "turf-staff": "Turf Staff"
+});
 const STAFF_ALLOWLIST_COLLECTION_NAME = "staff_allowlist";
 const USER_PHONE_AUTHENTICATOR_COLLECTION_NAME = "user_phone_authenticators";
 const PHONE_LOGIN_OTP_COLLECTION_NAME = "phone_login_otps";
@@ -619,6 +624,12 @@ function createEmailOtpRequestHandler(accountType) {
     try {
       await connectToMongoDB();
       if (!await isEmailAccountAllowed(accountType, normalizedEmail, staffRole)) {
+        if (accountType === "staff") {
+          return res.status(403).json({
+            success: false,
+            message: `This email is not allowlisted for ${STAFF_ROLE_LABELS[staffRole]} access.`
+          });
+        }
         return res.json({
           success: true,
           message: "If the email belongs to an authorized account, a sign-in code will be sent."
@@ -629,7 +640,9 @@ function createEmailOtpRequestHandler(accountType) {
 
       res.json({
         success: true,
-        message: "If the email belongs to an authorized account, a sign-in code will be sent."
+        message: accountType === "staff"
+          ? `A sign-in code was sent to ${normalizedEmail}.`
+          : "If the email belongs to an authorized account, a sign-in code will be sent."
       });
     } catch (error) {
       console.error(
@@ -1042,12 +1055,13 @@ app.get("/api/auth/google/config", (req, res) => {
 app.post("/api/auth/google/:role", googleLoginLimiter, async (req, res) => {
   const { credential, accessToken } = req.body || {};
   const { role } = req.params;
+  const staffRole = role === "staff" ? req.body?.staffRole : undefined;
   const clientId = process.env.GOOGLE_CLIENT_ID;
 
-  if (role === "staff") {
-    return res.status(403).json({
+  if (role === "staff" && !STAFF_ROLES.includes(staffRole)) {
+    return res.status(400).json({
       success: false,
-      message: "Staff accounts must sign in with their allowlisted email address."
+      message: "Choose Trainer, Receptionist, or Turf Staff before signing in."
     });
   }
   if (!clientId) {
@@ -1148,15 +1162,17 @@ app.post("/api/auth/google/:role", googleLoginLimiter, async (req, res) => {
 
   try {
     await connectToMongoDB();
-    if (!await isEmailAccountAllowed(role, email)) {
+    if (!await isEmailAccountAllowed(role, email, staffRole)) {
       return res.status(403).json({
         success: false,
-        message: `This Google account is not authorized for ${role} access.`
+        message: role === "staff"
+          ? `This Google account is not allowlisted for ${STAFF_ROLE_LABELS[staffRole]} access.`
+          : `This Google account is not authorized for ${role} access.`
       });
     }
 
-    setAuthSession(req, res, email, role);
-    res.json({ success: true, email });
+    setAuthSession(req, res, email, role, null, staffRole);
+    res.json({ success: true, email, ...(staffRole ? { staffRole } : {}) });
   } catch (error) {
     console.error("Google account allowlist lookup failed:", error.message);
     res.status(503).json({

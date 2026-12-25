@@ -15,14 +15,17 @@
     });
   }
 
-  async function handleGoogleCredential(response, role, status) {
+  async function handleGoogleCredential(response, role, status, staffRole) {
     status.textContent = "Verifying your Google account...";
 
     try {
       const verificationResponse = await window.proFitnessApiFetch(`/api/auth/google/${role}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ credential: response.credential })
+        body: JSON.stringify({
+          credential: response.credential,
+          ...(staffRole ? { staffRole } : {})
+        })
       });
       const result = await verificationResponse.json();
       if (!verificationResponse.ok) {
@@ -49,6 +52,7 @@
         sessionStorage.removeItem("adminGoogleAccessToken");
         localStorage.setItem("staffLoggedIn", "true");
         localStorage.setItem("staffEmail", result.email);
+        localStorage.setItem("staffRole", result.staffRole);
         localStorage.removeItem("staffPhone");
         localStorage.removeItem("adminLoggedIn");
         localStorage.removeItem("adminEmail");
@@ -56,7 +60,10 @@
         localStorage.removeItem("userLoggedIn");
         localStorage.removeItem("userEmail");
         localStorage.removeItem("userPhone");
-        window.location.replace("staff.html");
+        const safeNextPath = window.getSafeStaffSignInNextPath?.();
+        const destination = safeNextPath ||
+          (result.staffRole === "turf-staff" ? "turf.html" : "staff.html");
+        window.location.replace(destination);
         return;
       }
 
@@ -165,6 +172,13 @@
     const status = document.getElementById("googleSignInStatus");
     const container = document.getElementById("googleSignInButton");
     if (!status || !container || !["user", "admin", "staff"].includes(role)) return;
+    const staffRole = role === "staff"
+      ? new URLSearchParams(window.location.search).get("role")
+      : null;
+    if (role === "staff" && !["trainer", "receptionist", "turf-staff"].includes(staffRole)) {
+      status.textContent = "Choose a staff role before signing in with Google.";
+      return;
+    }
 
     try {
       const configResponse = await window.proFitnessApiFetch("/api/auth/google/config");
@@ -176,7 +190,7 @@
       await loadGoogleIdentityServices();
       window.google.accounts.id.initialize({
         client_id: config.clientId,
-        callback: (response) => handleGoogleCredential(response, role, status)
+        callback: (response) => handleGoogleCredential(response, role, status, staffRole)
       });
       window.google.accounts.id.renderButton(container, {
         type: "standard",
