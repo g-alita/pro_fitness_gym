@@ -608,11 +608,31 @@ individualBookingForm.addEventListener("submit", (event) => {
     "",
     "Please confirm availability and final booking details."
   ].join("\n");
-  const subject = encodeURIComponent("Pro Fitness Individual turf booking request");
+  const gmailComposeUrl = new URL("https://mail.google.com/mail/");
+  gmailComposeUrl.search = new URLSearchParams({
+    view: "cm",
+    fs: "1",
+    to: "profitnessgym26@gmail.com",
+    su: "Pro Fitness Individual turf booking request",
+    body
+  }).toString();
+  const gmailWindow = window.open(gmailComposeUrl.toString(), "_blank");
+  if (!gmailWindow) {
+    individualDialogMessage.classList.remove("is-success");
+    individualDialogMessage.replaceChildren("Your browser blocked the Gmail draft. ");
+    const gmailLink = document.createElement("a");
+    gmailLink.href = gmailComposeUrl.toString();
+    gmailLink.target = "_blank";
+    gmailLink.rel = "noopener noreferrer";
+    gmailLink.textContent = "Open Gmail draft";
+    individualDialogMessage.appendChild(gmailLink);
+    return;
+  }
+
+  gmailWindow.opener = null;
+  individualDialogMessage.classList.add("is-success");
   individualDialogMessage.textContent =
-    "Opening your email app. Your booking is not confirmed until the turf team replies.";
-  window.location.href =
-    `mailto:profitnessgym26@gmail.com?subject=${subject}&body=${encodeURIComponent(body)}`;
+    "Gmail draft opened with your selected slots and details. Review it and send it.";
 });
 
 bookingForm.addEventListener("submit", async (event) => {

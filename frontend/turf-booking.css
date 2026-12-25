@@ -576,14 +576,19 @@ body > header {
 }
 
 .individual-booking-dialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
   width: min(560px, calc(100% - 32px));
   max-height: min(90vh, 820px);
+  margin: 0;
   padding: 0;
   overflow: auto;
   border: 1px solid #d5deeb;
   border-radius: 16px;
   color: var(--turf-ink);
   box-shadow: 0 24px 80px rgba(3, 17, 40, 0.35);
+  transform: translate(-50%, -50%);
 }
 
 .individual-booking-dialog::backdrop {
@@ -718,6 +723,10 @@ body > header {
   margin: 0;
   color: #9c2c2c;
   text-align: center;
+}
+
+.individual-dialog-message.is-success {
+  color: #176345;
 }
 
 .individual-booking-dialog :focus-visible {
