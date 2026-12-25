@@ -20,7 +20,7 @@ const turfSlides = [
   { src: "photos/turf-2.jpg", position: "center" },
   { src: "photos/turf-3.jpg", position: "center" }
 ];
-const regularTimeSlots = ["6:00 AM", "7:00 AM", "8:00 AM", "4:00 PM", "5:00 PM", "6:00 PM", "7:00 PM", "8:00 PM"];
+const regularTimeSlots = ["6:00 AM", "7:15 AM", "8:30 AM", "4:00 PM", "5:15 PM", "6:30 PM", "7:45 PM", "9:00 PM"];
 const tournamentTimeSlots = ["6:00 AM - 12:00 PM", "3:00 PM - 11:00 PM"];
 const regularSlotPrices = new Map([
   ["6:00 AM", 900], ["7:00 AM", 900], ["8:00 AM", 900], ["4:00 PM", 900],
@@ -222,16 +222,16 @@ function renderBookingTypeInformation() {
   const type = getSelectedBookingType();
   const submitButton = bookingForm.querySelector('button[type="submit"]');
   const rules = [
-    "Booked status reflects reservations saved in the system. Individual email requests are not held until the team confirms them.",
+    "Please arrive 15 mins before your slot.",
     "Only available slots can be selected. Booked slots are marked Booked, and dates with no available slots are unavailable.",
-    "Please arrive a few minutes before your session and wear suitable sports shoes."
+    "Please bring your own shoes, towel and water bottle."
   ];
 
   if (type === "Tournament") {
     rules.unshift(
       "Tournament bookings must be made at least 7 days before the selected date.",
       "Choose one or both sessions: 6:00 AM–12:00 PM for ₹6,000, or 3:00 PM–11:00 PM for ₹8,000.",
-      "A date is unavailable when both tournament sessions, or an overlapping turf session, are booked."
+      
     );
     slotHelp.textContent = "Select one or both available tournament sessions.";
     renderPriceGuide([
