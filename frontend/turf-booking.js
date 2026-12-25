@@ -31,6 +31,12 @@ const regularSlotPrices = new Map([
   ["6:00 AM", 900], ["7:15 AM", 900], ["8:30 AM", 900], ["4:00 PM", 900],
   ["5:15 PM", 1200], ["6:30 PM", 1200], ["7:45 PM", 1200], ["9:00 PM", 1200]
 ]);
+const indianCurrency = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2
+});
 const tournamentSlotPrices = new Map([
   ["6:00 AM - 12:00 PM", 6000],
   ["3:00 PM - 11:00 PM", 8000]
