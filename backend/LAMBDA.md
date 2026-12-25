@@ -26,4 +26,3 @@
 - Turf entry passes contain an unguessable token; only its hash is stored. Staff must sign in to record check-in, and a pass is valid only on a booked date. A booking is recorded in `profitnessgym.turf_bookings`, where staff can inspect confirmation and delivery status.
 - Use a supported Node.js Lambda runtime with built-in `fetch` and `AbortSignal.timeout` (Node.js 20 or later). Lambda rate limits are process-local; configure API Gateway throttling for additional shared request throttling.
 - The current Cloudflare Worker at `https://pro-fitness-gym.preco0011.workers.dev` proxies same-origin `/api/*` requests to API Gateway. Configure the public `BACKEND_API_URL` in `frontend/wrangler.toml` or the Worker settings, and deploy the Worker. Set Lambda's `FRONTEND_ORIGIN` to the exact frontend origin only if the browser calls API Gateway directly instead of using the same-origin proxy.
-//
