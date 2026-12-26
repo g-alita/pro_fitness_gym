@@ -1,7 +1,7 @@
 {
   "name": "pro-fitness-gym-2",
-  "compatibility_date": "2026-12-26",
+  "compatibility_date": "2026-12-17",
   "assets": {
-    "directory": "./frontend"
+    "directory": "./"
   }
 }
