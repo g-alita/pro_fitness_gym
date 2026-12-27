@@ -1,7 +1,18 @@
 {
   "name": "pro-fitness-gym-2",
   "compatibility_date": "2026-12-17",
+  "workers_dev": true,
   "assets": {
     "directory": "./frontend"
-  }
+  },
+  "routes": [
+    {
+      "pattern": "theprofitnessgym.in",
+      "custom_domain": true
+    },
+    {
+      "pattern": "www.theprofitnessgym.in",
+      "custom_domain": true
+    }
+  ]
 }
