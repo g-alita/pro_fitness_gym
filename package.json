@@ -25,5 +25,8 @@
     "express-rate-limit": "^8.7.1",
     "mongoose": "^8.19.2"
   },
-  "description": ""
+  "description": "",
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
 }
