@@ -1463,10 +1463,15 @@ if (hasFrontend) {
 }
 
 const TURF_SLOT_PRICES = Object.freeze({
-  "6:00 AM": 900,
-  "7:15 AM": 900,
-  "8:30 AM": 900,
-  "4:00 PM": 900,
+  "6:00 AM": 800,
+  "7:15 AM": 800,
+  "8:30 AM": 800,
+  "9:45 AM": 800,
+  "11:00 AM": 800,
+  "12:15 PM": 800,
+  "1:30 PM": 800,
+  "2:45 PM": 800,
+  "4:00 PM": 800,
   "5:15 PM": 1200,
   "6:30 PM": 1200,
   "7:45 PM": 1200,
@@ -1584,6 +1589,15 @@ function getTurfBookingSlots(booking) {
   return Array.isArray(booking.slots) ? booking.slots : [];
 }
 
+function getTurfBookingDateQuery(dateQuery) {
+  return {
+    $or: [
+      { "slots.date": dateQuery },
+      { "selectedSlotTimings.date": dateQuery }
+    ]
+  };
+}
+
 function getTurfSlotAvailability(type, date, time, bookings, todayKey, nowMinutes) {
   const booked = bookings.some((booking) =>
     getTurfBookingSlots(booking).some((slot) =>
@@ -1650,7 +1664,7 @@ app.get("/api/turf/slots", async (req, res) => {
     await connectToMongoDB();
     const bookings = await TurfBooking.find({
       bookingStatus: { $in: ["confirmed", "pending_payment"] },
-      "slots.date": { $gte: startDate, $lte: endDate }
+      ...getTurfBookingDateQuery({ $gte: startDate, $lte: endDate })
     }).select("type slots selectedSlotTimings").lean();
     const indiaNow = getIndiaDateParts();
     const todayKey = `${indiaNow.year}-${indiaNow.month}-${indiaNow.day}`;
@@ -1783,7 +1797,7 @@ async function findBookedTurfSlotConflicts(booking) {
   await connectToMongoDB();
   const activeBookings = await TurfBooking.find({
     bookingStatus: { $in: ["confirmed", "pending_payment"] },
-    "slots.date": { $in: dates }
+    ...getTurfBookingDateQuery({ $in: dates })
   }).select("type slots selectedSlotTimings").lean();
   return booking.slots.filter((candidate) =>
     activeBookings.some((existing) =>
@@ -3492,9 +3506,12 @@ module.exports = {
   formatContactEnquiryEmail,
   getActiveTurfBookingSlot,
   getStaffEmailCollectionName,
+  getTurfSlotPrice,
   getTurfSlotWindow,
   getTurfSlotAvailability,
+  getTurfBookingDateQuery,
   hasTurfVerifierRole,
   isTurfPassVerificationValid,
+  TURF_SLOT_PRICES,
   turfSlotsOverlap
 };

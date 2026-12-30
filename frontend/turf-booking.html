@@ -90,18 +90,18 @@
               </div>
               <div class="calendar-grid" id="calendar-days" role="group" aria-label="Calendar dates"></div>
             </div>
-            <p class="selected-date" id="selected-date-label" aria-live="polite"></p>
           </section>
           <section class="time-field" aria-label="Choose an available time slot">
             <div class="panel-heading">
               <h3><i class="far fa-clock" aria-hidden="true"></i> Select time slot</h3>
             </div>
-            <div class="slot-table-wrap">
-              <table class="slot-table">
-                <caption class="sr-only">Available time slots for seven days starting from the selected date</caption>
-                <thead><tr id="slot-head"></tr></thead>
-                <tbody id="slot-rows"></tbody>
-              </table>
+            <p class="selected-date" id="selected-date-label" aria-live="polite"></p>
+            <div class="slot-options" id="slot-options" role="group" aria-label="Available times"></div>
+            <div class="selection-summary" id="selection-summary" hidden>
+              <details>
+                <summary id="selection-summary-label"></summary>
+                <ul id="selected-slot-list"></ul>
+              </details>
             </div>
             <p class="slot-help" id="slot-help" role="status" aria-live="polite">Loading live slot availability…</p>
             <div class="price-guide" id="price-guide" aria-label="Turf session prices"></div>

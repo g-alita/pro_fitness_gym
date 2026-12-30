@@ -9,8 +9,8 @@ test("Individual turf emails contain only the supplied booking details", () => {
     "WhatsApp number: 7488639814",
     "Participants: 1",
     "Requested slots:",
-    "Monday, December 28, 2026 · 4:00 PM — ₹900.00",
-    "Estimated slot price (GST and service charges not included): ₹900.00",
+    "Monday, December 28, 2026 · 4:00 PM — ₹800.00",
+    "Estimated slot price (GST and service charges not included): ₹800.00",
     "",
     "Please confirm availability and final booking details."
   ].join("\n");

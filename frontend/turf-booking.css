@@ -417,102 +417,112 @@ body > header {
   white-space: nowrap;
 }
 
-.slot-table-wrap {
-  margin-top: 12px;
-  overflow-x: auto;
+.calendar-day.has-selection:not(.is-selected) {
+  box-shadow: inset 0 0 0 2px #08b888;
 }
 
-.slot-table {
-  min-width: 700px;
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 3px;
-  table-layout: fixed;
-  text-align: center;
-}
-
-.slot-table th:first-child,
-.slot-table td:first-child {
-  width: 100px;
-}
-
-.slot-table th {
-  padding: 8px 4px;
-  border: 1px solid #c9d7e9;
-  border-radius: 5px;
-  background: #edf3fa;
-  color: var(--turf-ink);
-  font-family: Poppins, sans-serif;
-  font-size: clamp(0.64rem, 1vw, 0.8rem);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.slot-table td {
-  padding: 5px 3px;
-  border: 1px solid #e0e7f0;
-  border-radius: 5px;
-  background: #fff;
-}
-
-.slot-table td:first-child {
-  background: #edf3fa;
-  color: var(--turf-ink);
-  font-size: 0.78rem;
-  font-weight: 600;
-  white-space: nowrap;
+.slot-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 10px;
 }
 
 .time-slot {
-  display: inline-grid;
-  width: 30px;
-  height: 30px;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  background: #e7f8f2;
-  color: #00a877;
-  cursor: pointer;
-  font-size: 0.88rem;
-}
-
-.time-slot:disabled {
-  background: #edf1f6;
-  color: #a9b5c5;
-  cursor: not-allowed;
-}
-
-.time-slot:hover:not(:disabled),
-.time-slot.is-selected {
-  background: #07b888;
-  color: white;
-}
-
-.time-slot.is-selected {
-  box-shadow: 0 0 0 3px rgba(7, 184, 136, 0.2);
-}
-
-.slot-booked {
-  display: inline-flex;
-  min-width: 54px;
-  min-height: 28px;
+  display: grid;
+  min-width: 0;
+  min-height: 70px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
   align-items: center;
-  justify-content: center;
-  padding: 0 8px;
-  border: 1px solid #d5dce7;
-  border-radius: 999px;
-  background: #edf1f6;
-  color: #667085;
-  font-size: 0.72rem;
+  gap: 4px 8px;
+  padding: 10px 12px;
+  border: 1px solid #b9ddcf;
+  border-radius: 10px;
+  background: #f2fbf7;
+  color: var(--turf-ink);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+}
+
+.time-slot strong {
+  grid-column: 1 / -1;
+  font-family: Poppins, sans-serif;
+  font-size: 0.9rem;
+  white-space: normal;
+}
+
+.time-slot > span {
+  color: #147253;
+  font-size: 0.84rem;
   font-weight: 700;
   white-space: nowrap;
 }
 
-.day-status {
-  display: block;
-  color: #a32626;
-  font-size: 0.7rem;
+.time-slot small {
+  grid-column: 2;
+  justify-self: end;
+  color: #18845f;
+  font-size: 0.75rem;
+}
+
+.time-slot:disabled {
+  border-color: #e0e5ec;
+  background: #f2f4f7;
+  color: #8993a2;
+  cursor: not-allowed;
+}
+
+.time-slot:disabled > span,
+.time-slot:disabled small {
+  color: #8993a2;
+}
+
+.time-slot:hover:not(:disabled) {
+  border-color: #07b888;
+  background: #e5f7ef;
+  transform: translateY(-1px);
+}
+
+.time-slot.is-selected {
+  border-color: var(--turf-blue);
+  background: #eaf3ff;
+  color: var(--turf-navy);
+}
+
+.time-slot.is-selected > span,
+.time-slot.is-selected small {
+  color: #0758b8;
+}
+
+.selection-summary {
+  margin-top: 12px;
+  border: 1px solid #cbd9ea;
+  border-radius: 9px;
+  background: #f7f9fc;
+}
+
+.selection-summary details {
+  padding: 9px 12px;
+}
+
+.selection-summary summary {
+  color: var(--turf-blue);
+  cursor: pointer;
   font-weight: 700;
+}
+
+.selection-summary ul {
+  display: grid;
+  max-height: 150px;
+  gap: 6px;
+  margin: 9px 0 0;
+  padding: 0 0 0 20px;
+  overflow: auto;
+  color: var(--turf-muted);
+  font-size: 0.85rem;
 }
 
 .slot-help.is-error {
@@ -755,10 +765,6 @@ body > header {
     padding: 9px;
   }
 
-  .time-slot {
-    width: 26px;
-    height: 26px;
-  }
 }
 
 @media (max-width: 768px) {
@@ -772,10 +778,6 @@ body > header {
     margin: 0 auto;
   }
 
-  .time-slot {
-    width: 30px;
-    height: 30px;
-  }
 }
 
 @media (max-width: 520px) {
@@ -830,29 +832,22 @@ body > header {
     font-size: 0.92rem;
   }
 
-  .slot-table-wrap {
-    margin-right: -4px;
-    margin-left: -4px;
-    overflow: visible;
-  }
-
-  .slot-table {
-    border-spacing: 1px;
-  }
-
-  .slot-table th {
-    padding: 6px 1px;
-    font-size: 0.57rem;
-    letter-spacing: -0.03em;
-  }
-
-  .slot-table td {
-    padding: 4px 1px;
+  .slot-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
   }
 
   .time-slot {
-    width: 25px;
-    height: 25px;
+    min-height: 64px;
+    gap: 4px 5px;
+    padding: 8px;
+  }
+
+  .time-slot strong {
+    font-size: 0.8rem;
+  }
+
+  .time-slot > span {
     font-size: 0.76rem;
   }
 

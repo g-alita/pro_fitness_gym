@@ -9,8 +9,10 @@ const calendarDays = document.getElementById("calendar-days");
 const previousMonthButton = document.getElementById("previous-month");
 const nextMonthButton = document.getElementById("next-month");
 const selectedDateLabel = document.getElementById("selected-date-label");
-const slotHead = document.getElementById("slot-head");
-const slotRows = document.getElementById("slot-rows");
+const slotOptions = document.getElementById("slot-options");
+const selectionSummary = document.getElementById("selection-summary");
+const selectionSummaryLabel = document.getElementById("selection-summary-label");
+const selectedSlotList = document.getElementById("selected-slot-list");
 const slotHelp = document.getElementById("slot-help");
 const priceGuide = document.getElementById("price-guide");
 const turfRulesList = document.getElementById("turf-rules-list");
@@ -25,23 +27,12 @@ const turfSlides = [
   { src: "photos/turf-2.jpg", position: "center" },
   { src: "photos/turf-3.jpg", position: "center" }
 ];
-const regularTimeSlots = ["6:00 AM", "7:15 AM", "8:30 AM","9:45 AM","11:00 AM","12:15 PM","1:30 PM ","2:45 PM","4:00 PM", "5:15 PM", "6:30 PM", "7:45 PM", "9:00 PM"];
-const tournamentTimeSlots = ["6:00 AM - 12:00 PM", "3:00 PM - 11:00 PM"];
-const regularSlotPrices = new Map([
-  ["6:00 AM", 800], ["7:15 AM", 800], ["8:30 AM", 800],["9:45 AM", 800],["11:00 AM", 800],["12:45 PM", 800],["1:30 PM ", 800],["2:45 PM", 800],["4:00 PM", 800],
-  ["5:15 PM", 1200], ["6:30 PM", 1200], ["7:45 PM", 1200], ["9:00 PM", 1200]
-]);
 const indianCurrency = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
   minimumFractionDigits: 2,
   maximumFractionDigits: 2
 });
-const tournamentSlotPrices = new Map([
-  ["6:00 AM - 12:00 PM", 6000],
-  ["3:00 PM - 11:00 PM", 8000]
-]);
-
 function getIndiaDateKey(date = new Date()) {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kolkata",
@@ -76,6 +67,7 @@ let availabilityLoading = true;
 let availabilityError = "";
 let availabilityRequestId = 0;
 let individualRequestSlots = [];
+let slotCatalog = [];
 
 try {
   sessionStorage.removeItem(bookingStorageKey);
@@ -87,12 +79,12 @@ function getSelectedBookingType() {
   return bookingForm.querySelector('input[name="bookingType"]:checked').value;
 }
 
-function getTimeSlotsForType(type = getSelectedBookingType()) {
-  return type === "Tournament" ? tournamentTimeSlots : regularTimeSlots;
+function getTimeSlotsForType() {
+  return slotCatalog.map((slot) => slot.time);
 }
 
-function getPriceForSlot(time, type = getSelectedBookingType()) {
-  return (type === "Tournament" ? tournamentSlotPrices : regularSlotPrices).get(time) || 0;
+function getPriceForSlot(time) {
+  return slotCatalog.find((slot) => slot.time === time)?.priceInRupees || 0;
 }
 
 function getMinimumBookingDate(type = getSelectedBookingType()) {
@@ -190,6 +182,8 @@ document.querySelectorAll('input[name="bookingType"]').forEach((input) => {
     });
     selectedSlots.clear();
     availabilityByDate.clear();
+    slotCatalog = [];
+    renderSelectedSlots();
     const minimumDate = getMinimumBookingDate();
     if (getDateKey(selectedDate) < minimumDate) {
       selectedDate = dateFromKey(minimumDate);
@@ -297,6 +291,7 @@ function renderCalendar() {
       dateAvailability?.slots.length &&
       dateAvailability.slots.every((slot) => slot.status === "booked")
     );
+    const selectedCount = selectedSlots.get(dateKey)?.size || 0;
     const beforeMinimumDate = dateKey < getMinimumBookingDate();
     const hasAvailableSlots = Boolean(dateAvailability?.slots.some((slot) => slot.available));
     const noRemainingSlotsToday = dateKey === todayKey && hasOnlyCutoffSlots(dateAvailability);
@@ -321,16 +316,19 @@ function renderCalendar() {
         : hasAvailableSlots
           ? ""
           : " Unavailable.";
-    dayButton.setAttribute("aria-label", `${dateLabel}.${availabilityLabel}`);
+    dayButton.setAttribute(
+      "aria-label",
+      `${dateLabel}.${availabilityLabel}${selectedCount ? ` ${selectedCount} slot${selectedCount === 1 ? "" : "s"} selected.` : ""}`
+    );
     dayButton.disabled = unavailable;
     if (fullyBooked) dayButton.classList.add("is-fully-booked");
+    if (selectedCount) dayButton.classList.add("has-selection");
 
     if (!unavailable) {
       dayButton.addEventListener("click", () => {
         selectedDate = date;
         renderCalendar();
         renderTimeSlots();
-        showTurfView(0);
       });
     }
 
@@ -344,112 +342,106 @@ function renderCalendar() {
     calendarDays.appendChild(dayButton);
   }
 
-  selectedDateLabel.textContent = `Selected: ${selectedDate.toLocaleDateString(undefined, {
+}
+
+function renderTimeSlots() {
+  slotOptions.replaceChildren();
+  const dateKey = getDateKey(selectedDate);
+  const dateAvailability = availabilityByDate.get(dateKey);
+  selectedDateLabel.textContent = selectedDate.toLocaleDateString(undefined, {
     weekday: "long",
     month: "long",
     day: "numeric",
     year: "numeric"
-  })}`;
-}
-
-function renderTimeSlots() {
-  slotHead.replaceChildren();
-  slotRows.replaceChildren();
-  const type = getSelectedBookingType();
-  const timeSlots = getTimeSlotsForType(type);
-
-  const dateHeading = document.createElement("th");
-  dateHeading.scope = "col";
-  dateHeading.textContent = "Date";
-  slotHead.appendChild(dateHeading);
-
-  timeSlots.forEach((time) => {
-    const heading = document.createElement("th");
-    heading.scope = "col";
-    heading.textContent = time;
-    slotHead.appendChild(heading);
   });
-
-  for (let dayOffset = 0; dayOffset < 7; dayOffset += 1) {
-    const date = new Date(selectedDate);
-    date.setDate(selectedDate.getDate() + dayOffset);
-    const dateKey = getDateKey(date);
-    const dateAvailability = availabilityByDate.get(dateKey);
-    const row = document.createElement("tr");
-    const dateCell = document.createElement("td");
-    dateCell.textContent = date.toLocaleDateString(undefined, {
-      weekday: "short",
-      month: "short",
-      day: "numeric"
-    });
-    const fullyBooked = Boolean(
-      dateAvailability?.slots.length &&
-      dateAvailability.slots.every((slot) => slot.status === "booked")
-    );
-    if (!availabilityLoading && !dateAvailability?.slots.some((slot) => slot.available)) {
-      const status = document.createElement("span");
-      status.className = "day-status";
-      status.textContent = fullyBooked
-        ? "Unavailable"
-        : dateKey === todayKey && hasOnlyCutoffSlots(dateAvailability)
-          ? "No remaining slots today"
-          : "No available slots";
-      dateCell.appendChild(status);
-    }
-    row.appendChild(dateCell);
-
-    timeSlots.forEach((time) => {
-      const cell = document.createElement("td");
-      const slotAvailability = dateAvailability?.slots.find((slot) => slot.time === time);
-      if (slotAvailability?.status === "booked") {
-        const status = document.createElement("span");
-        status.className = "slot-booked";
-        status.textContent = "Booked";
-        cell.appendChild(status);
-      } else {
-        const button = document.createElement("button");
-        const isSelected = selectedSlots.get(dateKey)?.has(time) || false;
-        const isAvailable = Boolean(!availabilityLoading && !availabilityError && slotAvailability?.available);
-        button.type = "button";
-        button.className = "time-slot";
-        button.disabled = !isAvailable;
-        button.setAttribute(
-          "aria-label",
-          `${isAvailable ? (isSelected ? "Deselect" : "Select") : "Unavailable"} ${time} on ${date.toLocaleDateString()}`
-        );
-        button.setAttribute("aria-pressed", String(isSelected));
-        if (isSelected) button.classList.add("is-selected");
-        button.addEventListener("click", () => {
-          if (!slotAvailability?.available) return;
-          let daySlots = selectedSlots.get(dateKey);
-          if (!daySlots) {
-            daySlots = new Set();
-            selectedSlots.set(dateKey, daySlots);
-          }
-          if (daySlots.has(time)) {
-            daySlots.delete(time);
-            if (!daySlots.size) selectedSlots.delete(dateKey);
-          } else {
-            daySlots.add(time);
-          }
-          const selected = selectedSlots.get(dateKey)?.has(time) || false;
-          button.classList.toggle("is-selected", selected);
-          button.setAttribute("aria-pressed", String(selected));
-          saveBookingDraft();
-        });
-        cell.appendChild(button);
-      }
-      row.appendChild(cell);
-    });
-    slotRows.appendChild(row);
-  }
-
   if (availabilityError) {
     slotHelp.textContent = availabilityError;
     slotHelp.classList.add("is-error");
-  } else {
-    slotHelp.classList.remove("is-error");
+    return;
   }
+  slotHelp.classList.remove("is-error");
+  if (availabilityLoading) {
+    slotHelp.textContent = "Loading live slot availability…";
+    return;
+  }
+  if (!dateAvailability || !dateAvailability.slots.length) {
+    slotHelp.textContent = "No slots are available for this date. Choose another date.";
+    return;
+  }
+
+  dateAvailability.slots.forEach((slot) => {
+    const button = document.createElement("button");
+    const timeLabel = document.createElement("strong");
+    const priceLabel = document.createElement("span");
+    const statusLabel = document.createElement("small");
+    const isSelected = selectedSlots.get(dateKey)?.has(slot.time) || false;
+    button.type = "button";
+    button.className = "time-slot";
+    button.dataset.time = slot.time;
+    button.disabled = !slot.available;
+    button.setAttribute("aria-pressed", String(isSelected));
+    button.setAttribute(
+      "aria-label",
+      `${slot.available ? (isSelected ? "Deselect" : "Select") : slot.status === "booked" ? "Booked" : "Unavailable"} ${slot.time}, ${indianCurrency.format(slot.priceInRupees)}`
+    );
+    if (isSelected) button.classList.add("is-selected");
+    if (!slot.available) button.classList.add("is-unavailable");
+    timeLabel.textContent = slot.time;
+    priceLabel.textContent = indianCurrency.format(slot.priceInRupees);
+    statusLabel.textContent = slot.available ? (isSelected ? "Selected" : "Available")
+      : slot.status === "booked" ? "Booked" : "Unavailable";
+    button.append(timeLabel, priceLabel, statusLabel);
+    button.addEventListener("click", () => {
+      if (!slot.available) return;
+      let daySlots = selectedSlots.get(dateKey);
+      if (!daySlots) {
+        daySlots = new Set();
+        selectedSlots.set(dateKey, daySlots);
+      }
+      if (daySlots.has(slot.time)) {
+        daySlots.delete(slot.time);
+        if (!daySlots.size) selectedSlots.delete(dateKey);
+      } else {
+        daySlots.add(slot.time);
+      }
+      saveBookingDraft();
+      renderCalendar();
+      renderTimeSlots();
+      renderSelectedSlots();
+      const focusedButton = [...slotOptions.querySelectorAll(".time-slot")]
+        .find((candidate) => candidate.dataset.time === slot.time);
+      focusedButton?.focus();
+    });
+    slotOptions.appendChild(button);
+  });
+
+  if (!dateAvailability.slots.some((slot) => slot.available)) {
+    slotHelp.textContent = dateKey === todayKey && hasOnlyCutoffSlots(dateAvailability)
+      ? "No remaining slots today. Check upcoming dates."
+      : "No available slots. Choose another date.";
+  } else {
+    slotHelp.textContent = "Choose one or more sessions. Select another calendar date to add sessions on other days.";
+  }
+}
+
+function renderSelectedSlots() {
+  const slots = [...selectedSlots.entries()]
+    .sort(([first], [second]) => first.localeCompare(second))
+    .flatMap(([date, times]) => [...times]
+      .sort((first, second) => getTimeSlotsForType().indexOf(first) - getTimeSlotsForType().indexOf(second))
+      .map((time) => ({ date, time })));
+  const total = slots.reduce((sum, slot) => sum + getPriceForSlot(slot.time), 0);
+  selectionSummary.hidden = !slots.length;
+  selectedSlotList.replaceChildren();
+  selectionSummaryLabel.textContent =
+    `${slots.length} session${slots.length === 1 ? "" : "s"} selected · ${indianCurrency.format(total)} · Review selection`;
+  slots.forEach(({ date, time }) => {
+    const item = document.createElement("li");
+    const label = document.createElement("span");
+    label.textContent = `${formatTurfDate(date)} · ${time} — ${indianCurrency.format(getPriceForSlot(time))}`;
+    item.appendChild(label);
+    selectedSlotList.appendChild(item);
+  });
 }
 
 function getDateKey(date) {
@@ -498,7 +490,14 @@ async function loadAvailabilityForMonth() {
       throw new Error(result.message || "Unable to load live turf availability.");
     }
     if (requestId !== availabilityRequestId) return false;
+    const catalog = result.dates[0]?.slots;
+    if (!Array.isArray(catalog) || !catalog.length ||
+        catalog.some((slot) => typeof slot.time !== "string" ||
+          !Number.isFinite(slot.priceInRupees) || slot.priceInRupees < 0)) {
+      throw new Error("The turf availability response has an invalid slot catalog.");
+    }
 
+    slotCatalog = catalog.map(({ time, priceInRupees }) => ({ time, priceInRupees }));
     result.dates.forEach((dateAvailability) => {
       if (typeof dateAvailability.date === "string" && Array.isArray(dateAvailability.slots)) {
         availabilityByDate.set(dateAvailability.date, dateAvailability);
@@ -509,6 +508,7 @@ async function loadAvailabilityForMonth() {
     renderBookingTypeInformation();
     renderCalendar();
     renderTimeSlots();
+    renderSelectedSlots();
     return true;
   } catch (error) {
     if (requestId !== availabilityRequestId) return false;
@@ -550,7 +550,7 @@ function openIndividualBookingDialog(slots) {
   individualRequestSlots = slots;
   individualSelectedSlots.replaceChildren();
   const estimatedTotal = slots.reduce((total, slot) => {
-    const price = getPriceForSlot(slot.time, "Individual");
+    const price = getPriceForSlot(slot.time);
     const item = document.createElement("li");
     const details = document.createElement("span");
     const priceLabel = document.createElement("strong");
@@ -583,11 +583,11 @@ individualBookingForm.addEventListener("submit", async (event) => {
   const phone = String(formData.get("phone") || "").trim();
   const participants = String(formData.get("participants") || "").trim();
   const estimatedTotal = individualRequestSlots.reduce(
-    (total, slot) => total + getPriceForSlot(slot.time, "Individual"),
+    (total, slot) => total + getPriceForSlot(slot.time),
     0
   );
   const requestedSlots = individualRequestSlots.map((slot) =>
-    `${formatTurfDate(slot.date)} · ${slot.time} — ${indianCurrency.format(getPriceForSlot(slot.time, "Individual"))}`
+    `${formatTurfDate(slot.date)} · ${slot.time} — ${indianCurrency.format(getPriceForSlot(slot.time))}`
   ).join("\n");
   const body = [
     `Name: ${name}`,
@@ -662,14 +662,9 @@ bookingForm.addEventListener("submit", async (event) => {
     .sort(([firstDate], [secondDate]) => firstDate.localeCompare(secondDate))
     .flatMap(([date, times]) => [...times]
       .sort((first, second) =>
-        getTimeSlotsForType(selectedType).indexOf(first) - getTimeSlotsForType(selectedType).indexOf(second)
+      getTimeSlotsForType().indexOf(first) - getTimeSlotsForType().indexOf(second)
       )
       .map((time) => ({ date, time })));
-
-  if (selectedType === "Individual") {
-    openIndividualBookingDialog(getSelectedSlots());
-    return;
-  }
 
   const refreshed = await loadAvailabilityForMonth();
   if (!refreshed || availabilityError) {
@@ -679,11 +674,15 @@ bookingForm.addEventListener("submit", async (event) => {
 
   const hasAvailableSelection = [...selectedSlots.values()].some((daySlots) => daySlots.size > 0);
   if (!hasAvailableSelection) {
-    bookingMessage.textContent = "Please select at least one time slot to continue.";
+    bookingMessage.textContent = "Your selected slots are no longer available. Please choose another time.";
     return;
   }
 
   const slots = getSelectedSlots();
+  if (selectedType === "Individual") {
+    openIndividualBookingDialog(slots);
+    return;
+  }
 
   if (slots.length > 100) {
     bookingMessage.textContent = "Group and tournament checkout supports up to 100 selected slots per booking.";

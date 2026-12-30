@@ -88,7 +88,7 @@ function slotPrice(time) {
   if (time === "3:00 PM - 11:00 PM") return 8000;
   const [timePart, meridiem] = time.split(" ");
   const hour = Number(timePart.split(":")[0]) % 12 + (meridiem === "PM" ? 12 : 0);
-  return hour >= 17 ? 1200 : 900;
+  return hour >= 17 ? 1200 : 800;
 }
 
 function parseBookingDraft(value) {
@@ -98,7 +98,11 @@ function parseBookingDraft(value) {
         !Array.isArray(parsed.slots) || !parsed.slots.length) return null;
     const allowedTimes = parsed.type === "Tournament"
       ? ["6:00 AM - 12:00 PM", "3:00 PM - 11:00 PM"]
-      : ["6:00 AM", "7:00 AM", "8:00 AM", "4:00 PM", "5:00 PM", "6:00 PM", "7:00 PM", "8:00 PM"];
+      : [
+        "6:00 AM", "7:15 AM", "8:30 AM", "9:45 AM", "11:00 AM",
+        "12:15 PM", "1:30 PM", "2:45 PM", "4:00 PM", "5:15 PM",
+        "6:30 PM", "7:45 PM", "9:00 PM"
+      ];
     const slots = parsed.slots.filter((slot) =>
       slot && /^\d{4}-\d{2}-\d{2}$/.test(slot.date) &&
       allowedTimes.includes(slot.time)
