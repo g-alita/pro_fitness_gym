@@ -25,10 +25,10 @@ const turfSlides = [
   { src: "photos/turf-2.jpg", position: "center" },
   { src: "photos/turf-3.jpg", position: "center" }
 ];
-const regularTimeSlots = ["6:00 AM", "7:15 AM", "8:30 AM", "4:00 PM", "5:15 PM", "6:30 PM", "7:45 PM", "9:00 PM"];
+const regularTimeSlots = ["6:00 AM", "7:15 AM", "8:30 AM","9:45 AM","11:00 AM","12:15 PM","1:30 PM ","2:45 PM","4:00 PM", "5:15 PM", "6:30 PM", "7:45 PM", "9:00 PM"];
 const tournamentTimeSlots = ["6:00 AM - 12:00 PM", "3:00 PM - 11:00 PM"];
 const regularSlotPrices = new Map([
-  ["6:00 AM", 900], ["7:15 AM", 900], ["8:30 AM", 900], ["4:00 PM", 900],
+  ["6:00 AM", 800], ["7:15 AM", 800], ["8:30 AM", 800],[] ["4:00 PM", 800],
   ["5:15 PM", 1200], ["6:30 PM", 1200], ["7:45 PM", 1200], ["9:00 PM", 1200]
 ]);
 const indianCurrency = new Intl.NumberFormat("en-IN", {
@@ -225,7 +225,7 @@ function renderBookingTypeInformation() {
   } else {
     rules.unshift(
       "Group and Individual sessions can be booked until 30 minutes before the session starts.",
-      "Session prices are ₹900 for 6:00 AM–4:00 PM starts and ₹1,200 from 5:00 PM onwards."
+      "Session prices are ₹800 for 6:00 AM–4:00 PM starts and ₹1,200 from 5:00 PM onwards."
     );
     if (type === "Individual") {
       rules.push("Submit an Individual booking inquiry; staff will review availability and confirm it by email.");
@@ -237,7 +237,7 @@ function renderBookingTypeInformation() {
       submitButton.innerHTML = '<i class="far fa-check-circle" aria-hidden="true"></i> Continue to confirm booking';
     }
     renderPriceGuide([
-      ["6:00 AM–4:00 PM starts", "₹900 / session"],
+      ["6:00 AM–4:00 PM starts", "₹800 / session"],
       ["5:00 PM onwards", "₹1,200 / session"]
     ]);
   }
