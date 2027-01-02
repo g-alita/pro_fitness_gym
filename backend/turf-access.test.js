@@ -27,7 +27,7 @@ test("only turf staff and admin roles can verify turf entry", () => {
   assert.equal(hasTurfVerifierRole({ role: "user" }), false);
 });
 
-test("turf QR verification accepts the exact start and expires at the exact end", () => {
+test("turf QR verification starts 15 minutes before the slot and expires at the exact end", () => {
   const booking = {
     type: "Group",
     slots: [{ date: "2026-12-28", time: "5:15 PM" }]
@@ -35,7 +35,12 @@ test("turf QR verification accepts the exact start and expires at the exact end"
   const window = getTurfSlotWindow("2026-12-28", "Group", "5:15 PM");
   assert.equal(window.startAt.toISOString(), "2026-12-28T11:45:00.000Z");
   assert.equal(window.endAt.toISOString(), "2026-12-28T12:45:00.000Z");
-  assert.deepEqual(getActiveTurfBookingSlot(booking, window.startAt), booking.slots[0]);
+  const checkInStart = new Date(window.startAt.getTime() - 15 * 60 * 1000);
+  assert.deepEqual(getActiveTurfBookingSlot(booking, checkInStart), booking.slots[0]);
+  assert.equal(
+    getActiveTurfBookingSlot(booking, new Date(checkInStart.getTime() - 1)),
+    null
+  );
   assert.deepEqual(
     getActiveTurfBookingSlot(booking, new Date(window.endAt.getTime() - 1)),
     booking.slots[0]
@@ -55,6 +60,20 @@ test("tournament QR validity uses the selected session end time", () => {
   );
   assert.equal(window.startAt.toISOString(), "2026-12-28T09:30:00.000Z");
   assert.equal(window.endAt.toISOString(), "2026-12-28T17:30:00.000Z");
+  assert.deepEqual(
+    getActiveTurfBookingSlot(
+      booking,
+      new Date(window.startAt.getTime() - 15 * 60 * 1000)
+    ),
+    booking.slots[0]
+  );
+  assert.equal(
+    getActiveTurfBookingSlot(
+      booking,
+      new Date(window.startAt.getTime() - 15 * 60 * 1000 - 1)
+    ),
+    null
+  );
   assert.deepEqual(
     getActiveTurfBookingSlot(booking, new Date("2026-12-28T17:29:59.999Z")),
     booking.slots[0]

@@ -53,6 +53,7 @@ const PHONE_LOGIN_OTP_COLLECTION_NAME = "phone_login_otps";
 const PHONE_OTP_LIFETIME_MS = 10 * 60 * 1000;
 const PHONE_OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 const PHONE_OTP_MAX_ATTEMPTS = 5;
+const TURF_CHECK_IN_EARLY_MS = 15 * 60 * 1000;
 const USER_EMAIL_OTP_COLLECTION_NAME = "user_email_login_otps";
 const ADMIN_EMAIL_OTP_COLLECTION_NAME = "admin_email_login_otps";
 const contactSubmissionLimiter = rateLimit({
@@ -1475,10 +1476,11 @@ const TURF_SLOT_PRICES = Object.freeze({
   "5:15 PM": 1200,
   "6:30 PM": 1200,
   "7:45 PM": 1200,
-  "9:00 PM": 1200
+  "9:00 PM": 1200,
+  "10:15 PM": 1200
 });
 const TURF_TOURNAMENT_SLOT_PRICES = Object.freeze({
-  "6:00 AM - 12:00 PM": 6000,
+  "6:00 AM - 2:00 PM": 6000,
   "3:00 PM - 11:00 PM": 8000
 });
 const TURF_BOOKING_TIMES = new Set(Object.keys(TURF_SLOT_PRICES));
@@ -1563,7 +1565,9 @@ function getActiveTurfBookingSlot(booking, now = new Date()) {
     : booking.selectedSlotTimings || [];
   return slots.find((slot) => {
     const window = getTurfSlotWindow(slot.date, booking.type, slot.time);
-    return window && now >= window.startAt && now < window.endAt;
+    return window &&
+      now >= new Date(window.startAt.getTime() - TURF_CHECK_IN_EARLY_MS) &&
+      now < window.endAt;
   }) || null;
 }
 
@@ -2413,7 +2417,7 @@ app.post("/api/staff/turf-bookings/check-in", turfPassLimiter, async (req, res) 
     if (!activeSlot) {
       return res.status(409).json({
         success: false,
-        message: "This pass can only be verified during the exact booked slot."
+        message: "This pass can only be verified starting 15 minutes before the booked slot."
       });
     }
 
